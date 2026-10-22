@@ -1,0 +1,73 @@
+import { useState, type FormEvent } from 'react';
+import { GitBranch } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router';
+import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Field } from '@/components/wayline/field';
+import { useWorkbench } from '@/context/workbench-context';
+import { startGitHubOAuth } from '@/lib/oauth';
+import { requestGoogleCredential } from '@/lib/google-oauth';
+import { userFacingError } from '@/lib/api/user-facing-error';
+import { returnToFromSearch } from '@/lib/auth-return';
+
+export default function SignInPage() {
+  const { t } = useTranslation();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const { signIn, signInWithGoogle } = useWorkbench();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const returnTo = returnToFromSearch(location.search);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    setSubmitting(true);
+    try {
+      await signIn(email, password);
+      navigate(returnTo, { replace: true });
+    } catch (error) {
+      toast.error(userFacingError(error, t));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const googleLogin = () => {
+    setSubmitting(true);
+    void requestGoogleCredential()
+      .then((credential) => signInWithGoogle(credential))
+      .then(() => navigate(returnTo, { replace: true }))
+      .catch(() => {
+        toast.error(t('signIn.oauthUnavailable'));
+      })
+      .finally(() => setSubmitting(false));
+  };
+  const githubLogin = () => {
+    void startGitHubOAuth(returnTo).catch(() => {
+      toast.error(t('signIn.oauthUnavailable'));
+    });
+  };
+
+  return (
+    <div className="wl-auth-card">
+      <div className="wl-eyebrow">{t('signIn.eyebrow')}</div>
+      <h2>{t('signIn.title')}</h2>
+      <p>{t('signIn.description')}</p>
+      <form onSubmit={submit} className="wl-form-stack">
+        <Field label={t('signIn.email')}><Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="email" /></Field>
+        <Field label={t('signIn.password')}><Input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required autoComplete="current-password" /></Field>
+        <Button className="wl-primary-button" type="submit" size="lg" disabled={submitting}>{submitting ? t('signIn.submitting') : t('signIn.submit')}</Button>
+      </form>
+      <div className="wl-auth-divider"><span>{t('signIn.divider')}</span></div>
+      <div className="wl-social-grid">
+        <Button variant="outline" size="lg" disabled={submitting} onClick={googleLogin}><span className="wl-google-g">G</span>Google</Button>
+        <Button variant="outline" size="lg" disabled={submitting} onClick={githubLogin}><GitBranch />GitHub</Button>
+      </div>
+      <p className="wl-auth-switch">{t('signIn.firstTime')} <Link to={returnTo === '/' ? '/sign-up' : `/sign-up?return_to=${encodeURIComponent(returnTo)}`}>{t('signIn.createAccount')}</Link></p>
+    </div>
+  );
+}
+
