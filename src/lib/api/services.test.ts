@@ -1,0 +1,116 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AxiosResponse, InternalAxiosRequestConfig } from 'axios';
+
+describe('Hub User API services', () => {
+  afterEach(() => vi.resetModules());
+
+  it('uses the Gateway user namespace for login and unwraps the response envelope', async () => {
+    const { apiClient } = await import('./client');
+    const { authApi } = await import('./services');
+    let captured: InternalAxiosRequestConfig | null = null;
+    apiClient.defaults.adapter = async (config): Promise<AxiosResponse> => {
+      captured = config;
+      return {
+        data: {
+          code: 0,
+          message: 'ok',
+          data: {
+            access_token: 'access',
+            refresh_token: 'refresh',
+            token_type: 'Bearer',
+            expires_in: 900,
+            refresh_expires_in: 604_800,
+            user: { id: 'user-id', username: 'Alice', email: 'alice@example.com', avatar_uri: null, contact_info: {} },
+          },
+        },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    };
+
+    const result = await authApi.login({ email: 'alice@example.com', password: 'secret' });
+
+    expect(result.access_token).toBe('access');
+    expect((captured as unknown as InternalAxiosRequestConfig).url).toBe('/user/api/v1/user/login');
+  });
+
+  it('uses the Gateway hub namespace and does not expose execution or comment writes', async () => {
+    const { apiClient } = await import('./client');
+    const services = await import('./services');
+    let captured: InternalAxiosRequestConfig | null = null;
+    apiClient.defaults.adapter = async (config): Promise<AxiosResponse> => {
+      captured = config;
+      return {
+        data: { code: 0, message: 'ok', data: { items: [], next_cursor: null } },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    };
+
+    await services.deliveryRequestsApi.list('organization-id');
+
+    expect((captured as unknown as InternalAxiosRequestConfig).url).toBe(
+      '/hub/api/v1/organizations/organization-id/delivery-requests',
+    );
+    expect('create' in services.taskCommentsApi).toBe(false);
+    expect('update' in services.taskExecutionsApi).toBe(false);
+  });
+
+  it('exposes the Hub User nickname, logout, lease and version write contracts', async () => {
+    const { profileApi, authApi, deliveryWorkflowApi } = await import('./services');
+
+    expect(profileApi.updateNickname).toBeTypeOf('function');
+    expect(authApi.logout).toBeTypeOf('function');
+    expect(deliveryWorkflowApi.acquireLease).toBeTypeOf('function');
+    expect(deliveryWorkflowApi.renewLease).toBeTypeOf('function');
+    expect(deliveryWorkflowApi.releaseLease).toBeTypeOf('function');
+    expect(deliveryWorkflowApi.saveVersion).toBeTypeOf('function');
+    expect(deliveryWorkflowApi.restoreVersion).toBeTypeOf('function');
+  });
+
+  it('inspects and decides CLI device authorization through the User API', async () => {
+    const { apiClient } = await import('./client');
+    const { cliDeviceAuthApi } = await import('./services');
+    const requests: InternalAxiosRequestConfig[] = [];
+    apiClient.defaults.adapter = async (config): Promise<AxiosResponse> => {
+      requests.push(config);
+      const isInspect = config.url?.endsWith('/inspect');
+      return {
+        data: {
+          code: 0,
+          message: 'ok',
+          data: isInspect
+            ? {
+                client_id: 'wayline-cli',
+                device_name: 'Mira’s MacBook',
+                requested_at: '2026-10-22T08:00:00.000Z',
+                expires_at: '2026-10-22T08:10:00.000Z',
+              }
+            : { decided: true },
+        },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    };
+
+    const inspected = await cliDeviceAuthApi.inspect('WDJN-KQHP');
+    const decided = await cliDeviceAuthApi.decide('WDJN-KQHP', 'approve');
+
+    expect(inspected.client_id).toBe('wayline-cli');
+    expect(decided.decided).toBe(true);
+    expect(requests.map(({ url }) => url)).toEqual([
+      '/user/api/v1/user/cli/device-authorizations/inspect',
+      '/user/api/v1/user/cli/device-authorizations/decision',
+    ]);
+    expect(JSON.parse(requests[1].data as string)).toEqual({
+      user_code: 'WDJN-KQHP',
+      decision: 'approve',
+    });
+  });
+});
