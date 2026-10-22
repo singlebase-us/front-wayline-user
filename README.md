@@ -26,6 +26,22 @@ pnpm --filter front-wayline-user check
 
 新增或移除依赖时同样使用过滤器，例如 `pnpm --filter front-wayline-user add <package>`。
 
+## Cloudflare 部署
+
+生产构建以 Cloudflare Worker Static Assets 方式部署，SPA 路由由 Wrangler 回退到 `index.html`。
+部署固定使用 Wayline Cloudflare account `cc4506e7d5c59bb8eb28efc7c0cac654`，并默认从
+`../back-wayline-ts/.env.dev` 读取 `CLOUDFLARE_ACCOUNT_ID` 与 `CLOUDFLARE_API_TOKEN`。
+
+```bash
+make cloudflare-whoami  # 确认凭证属于 Wayline
+make deploy-dry-run     # 构建并验证部署包，不发布
+make deploy             # 构建并发布
+```
+
+若凭证文件缺失、Token 为空或 account ID 不匹配，部署会直接终止，不会回退使用本机 Wrangler
+登录的个人账号。可通过 `CLOUDFLARE_ENV_FILE=/absolute/path/to/file make deploy` 指定另一份
+Wayline 凭证文件。
+
 ## 设计与范围
 
 - 视觉基线：仓库根目录 `DESIGN.md`

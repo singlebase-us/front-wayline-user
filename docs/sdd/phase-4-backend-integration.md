@@ -2,7 +2,7 @@
 
 > 状态：执行中（前端接入完成，等待开发环境部署最新后端能力）
 >
-> 版本：0.6
+> 版本：0.7
 >
 > 日期：2026-10-22
 >
@@ -126,6 +126,18 @@ Lease acquire/renew/release、Version save/restore、Change confirm/request chan
 - 授权完成后只提示返回终端，由 CLI 继续轮询并换取凭证；浏览器端不读取或展示 CLI 凭证；
 - 页面提供完整中英文内容并遵循默认英文、Axiom 深色终端风格、键盘操作、移动端布局和可读错误反馈。
 
+### 4.9 Cloudflare 部署
+
+- 使用 `wrangler.jsonc` 将 `dist/` 作为 Cloudflare Worker Static Assets 发布，并配置
+  `not_found_handling=single-page-application` 支持浏览器路由刷新；
+- Worker 名称为 `front-wayline-user`，Cloudflare account 固定为 Wayline 的
+  `cc4506e7d5c59bb8eb28efc7c0cac654`；
+- Makefile 的 pnpm 操作全部使用 `--filter front-wayline-user`，提供 `build`、`check`、`preview`、
+  `cloudflare-whoami`、`deploy-dry-run` 和 `deploy`；
+- `cloudflare-whoami`、`deploy-dry-run` 和 `deploy` 默认从 `../back-wayline-ts/.env.dev` 读取凭证；
+  凭证文件缺失、Token 为空或 account ID 不匹配时立即失败，禁止回退到本机 Wrangler 登录的个人账号；
+- Cloudflare Token 和真实环境文件不得提交，`.wrangler/`、`dist/` 与 `.env*` 保持忽略。
+
 ## 5. 验证结果
 
 2026-10-22 执行：
@@ -142,6 +154,10 @@ CLI 设备授权页新增后再次执行完整 `check`：TypeScript、ESLint、3
 开发 Gateway 的匿名契约探测返回 `401 / 410102`，确认
 `POST /user/api/v1/user/cli/device-authorizations/inspect` 已部署且要求登录；未创建真实授权请求，也未改变
 服务端数据。允许/拒绝的端到端验收需由 CLI 发起一个真实的一次性授权码后完成。
+
+Cloudflare 部署验证已执行：`make cloudflare-whoami` 确认 Account API Token 归属 `wayline` 且 account ID
+为 `cc4506e7d5c59bb8eb28efc7c0cac654`；空凭证文件会被部署保护拒绝；`make deploy-dry-run` 成功读取
+`dist/` 的 68 个静态资源并生成可部署包。该验证未执行真实发布，不改变线上版本。
 
 后端本地结果：相关 User/Workflow Router 与 Service 共 33 项 Vitest 通过；OpenAPI 生成校验和全仓
 TypeScript typecheck 通过。

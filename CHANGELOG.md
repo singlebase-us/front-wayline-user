@@ -10,6 +10,7 @@
 - 任务图版本、双向确认、正式计划发布说明和 FAQ；
 - User/Hub Gateway API Client、Token 刷新、邮箱密码及 Google/GitHub 登录；
 - CLI Device Authorization 验证页面与安全登录回跳。
+- 使用 Wayline Cloudflare 账号的 Makefile 构建、预检与部署流程。
 
 ### Changed
 
