@@ -1,0 +1,191 @@
+import type {
+  DeliveryRequestChange as ApiDeliveryChange,
+  DeliveryRequestVersion as ApiDeliveryVersion,
+  DeliveryRequestVersionDiff,
+  DeveloperProfile as ApiDeveloperProfile,
+  HubUserIdentity,
+  Organization as ApiOrganization,
+  TaskExecutionDocument,
+  TaskGraphDocument,
+  TaskGroup as ApiTaskGroup,
+  TaskNodeComment as ApiTaskNodeComment,
+  DeliveryRequest as ApiDeliveryRequest,
+} from './types';
+import type {
+  DeliveryChange,
+  DeliveryRequest,
+  DeliveryVersion,
+  DeveloperProfile,
+  HubUser,
+  Organization,
+  ReviewDiff,
+  TaskExecution,
+  TaskGraph,
+  TaskGroup,
+  TaskComment,
+} from '@/domain/workbench';
+
+export function mapHubUser(user: HubUserIdentity): HubUser {
+  return {
+    id: user.id,
+    username: user.username,
+    displayName: user.username,
+    email: user.email,
+    avatarUri: user.avatar_uri,
+    contactInfo: user.contact_info,
+  };
+}
+
+export function mapOrganization(organization: ApiOrganization): Organization {
+  return {
+    id: organization.id,
+    ownerHubUserId: organization.owner_hub_user_id,
+    name: organization.name,
+    status: organization.status,
+    currentUserRole: organization.current_user_role,
+  };
+}
+
+export function mapTaskGroup(group: ApiTaskGroup): TaskGroup {
+  return {
+    id: group.id,
+    organizationId: group.organization_id,
+    name: group.name,
+    isDefault: group.is_default,
+  };
+}
+
+export function mapDeliveryRequest(request: ApiDeliveryRequest): DeliveryRequest {
+  return {
+    id: request.id,
+    organizationId: request.organization_id,
+    taskGroupId: request.task_group_id,
+    title: request.title,
+    description: request.description,
+    status: request.status,
+    currentVersionId: request.current_version_id,
+    publishedVersionId: request.published_version_id,
+    lockVersion: request.lock_version,
+    userId: request.user_id,
+    createdAt: request.created_at,
+    updatedAt: request.updated_at,
+  };
+}
+
+function initials(name: string): string {
+  return name.trim().split(/\s+/u).slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase();
+}
+
+export function mapDeveloperProfile(profile: ApiDeveloperProfile): DeveloperProfile {
+  return {
+    id: profile.id,
+    name: profile.name,
+    initials: initials(profile.name),
+    role: profile.technology_stack.split(/[·,，]/u)[0]?.trim() || 'Developer',
+    avatarUri: profile.avatar_uri,
+    bio: profile.bio,
+    technologyStack: profile.technology_stack,
+    strengths: profile.strengths,
+  };
+}
+
+export function mapTaskComments(
+  comments: ApiTaskNodeComment[],
+  requestId: string,
+  developers: DeveloperProfile[],
+): TaskComment[] {
+  const developerNames = new Map(developers.map((developer) => [developer.id, developer.name]));
+  return comments.map((comment) => ({
+    id: comment.id,
+    requestId,
+    nodeRef: comment.node_ref,
+    developerProfileId: comment.developer_profile_id,
+    author: developerNames.get(comment.developer_profile_id) ?? '',
+    content: comment.content,
+    createdAt: comment.created_at,
+  }));
+}
+
+export function mapTaskGraph(document: TaskGraphDocument): TaskGraph {
+  const summary = document.nodes.find((node) => node.type === 'summary');
+  return {
+    requestId: document.graph_id,
+    publishedVersionId: document.published_version_id,
+    nodes: document.nodes.filter((node) => node.type === 'task').map((node) => ({
+      ref: node.ref,
+      title: node.attributes.title,
+      description: node.attributes.description,
+      estimatedMinutes: node.attributes.estimated_minutes,
+      estimateSource: node.attributes.estimate_source,
+      commentCount: node.metadata.comment_count,
+    })),
+    edges: document.edges.map(({ ref, source, target }) => ({ ref, source, target })),
+    summary: {
+      ref: summary?.ref ?? 'summary',
+      title: summary?.attributes.title ?? 'Summary',
+    },
+  };
+}
+
+export function mapTaskExecutions(document: TaskExecutionDocument): TaskExecution[] {
+  return document.nodes.map((node) => ({
+    nodeRef: node.node_ref,
+    status: node.status,
+    priority: node.priority,
+    plannedStartAt: node.planned_start_at,
+    assigneeIds: node.assignee_developer_profile_ids,
+    updatedAt: node.updated_at,
+  }));
+}
+
+export function mapDeliveryVersion(version: ApiDeliveryVersion): DeliveryVersion {
+  return {
+    id: version.id,
+    requestId: version.delivery_request_id,
+    name: version.name ?? '',
+    description: version.description ?? '',
+    createdBy: version.created_by_type,
+    createdAt: version.created_at,
+    nodeCount: version.version_payload.graph.nodes.filter((node) => node.type === 'task').length,
+    versionPayload: version.version_payload,
+  };
+}
+
+export function mapDeliveryChange(change: ApiDeliveryChange): DeliveryChange {
+  return {
+    id: change.id,
+    requestId: change.delivery_request_id,
+    baselineVersionId: change.baseline_version_id,
+    candidateVersionId: change.candidate_version_id,
+    status: change.status,
+    userConfirmed: change.user_confirmed_version_id === change.candidate_version_id,
+    adminConfirmed: change.admin_confirmed_version_id === change.candidate_version_id,
+    feedback: change.feedback,
+    lockVersion: change.lock_version,
+    createdById: change.created_by_id,
+    createdAt: change.created_at,
+    updatedAt: change.updated_at,
+  };
+}
+
+function nodeTitle(node: DeliveryRequestVersionDiff['nodes']['added'][number]): string {
+  return node.attributes.title;
+}
+
+export function mapReviewDiff(diff: DeliveryRequestVersionDiff): ReviewDiff {
+  return {
+    added: diff.nodes.added.map((node) => ({
+      ref: node.ref,
+      title: nodeTitle(node),
+      estimate: node.type === 'task' && node.attributes.estimated_minutes !== null
+        ? `${node.attributes.estimated_minutes}m`
+        : '—',
+    })),
+    updated: diff.nodes.updated.map(({ before, after }) => ({
+      ref: after.ref,
+      before: nodeTitle(before),
+      after: nodeTitle(after),
+    })),
+    removed: diff.nodes.removed.map((node) => ({ ref: node.ref, title: nodeTitle(node) })),
+  };
+}
