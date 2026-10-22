@@ -1,0 +1,49 @@
+{
+  "compilerOptions": {
+    "paths": {
+      "src/*": ["./src/*"],
+      "@/*": ["./src/*"]
+    },
+    "target": "ES2020",
+    "useDefineForClassFields": true,
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "types": ["node"],
+    "skipLibCheck": true,
+
+    /* Bundler mode */
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+
+    /* Linting */
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": [
+    "src/main.tsx",
+    "src/vite-env.d.ts",
+    "src/components/ui/button.tsx",
+    "src/components/ui/dialog.tsx",
+    "src/components/ui/input.tsx",
+    "src/components/ui/sonner.tsx",
+    "src/components/ui/textarea.tsx",
+    "src/components/wayline/**/*.tsx",
+    "src/context/workbench-context.tsx",
+    "src/domain/**/*.ts",
+    "src/i18n/**/*.ts",
+    "src/layouts/full/shared/loadable/Loadable.tsx",
+    "src/layouts/wayline/**/*.tsx",
+    "src/lib/**/*.ts",
+    "src/mock/**/*.ts",
+    "src/routes/Router.tsx",
+    "src/stores/**/*.ts",
+    "src/views/spinner/Spinner.tsx",
+    "src/views/wayline/**/*.tsx"
+  ]
+}
