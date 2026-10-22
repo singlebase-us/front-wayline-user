@@ -1,0 +1,163 @@
+# front-wayline-user 阶段 4：后端接入 SDD
+
+> 状态：执行中（前端接入完成，等待开发环境部署最新后端能力）
+>
+> 版本：0.6
+>
+> 日期：2026-10-22
+>
+> 上游设计：[`phase-3-api-client.md`](./phase-3-api-client.md)
+
+## 1. 阶段目标
+
+把阶段 2 的页面从浏览器 Mock Store 切换到阶段 3 的 typed API Client，使认证、组织、任务分组、
+交付需求、任务图、执行态、开发者资料、评论、版本与审批均以后端为事实来源。
+
+## 2. 接入边界
+
+- 页面继续消费 camelCase View Model；Repository/Mapper 负责 snake_case wire contract 转换；
+- 登录、注册和 OAuth 成功后写入 Auth Store，受保护路由以可恢复 Session 为准；
+- Organization 切换后重新加载该组织的 Task Group 与 Delivery Request；
+- 需求详情按需加载 Graph、Execution、Developer、Comment、Version 与 Change；
+- 图编辑器进入时获取 Lease，周期续租，退出时释放；保存、恢复与审批命令携带后端要求的并发控制字段；
+- 401 由 Client 统一刷新；页面处理 403、404、409 和网络错误，并提供中英文反馈；
+- 运行时不再读取 `src/mock/workbench-data.ts`。
+
+## 3. 已知契约限制
+
+Task Group 当前 DTO 没有顺序字段，Controller 也没有 reorder endpoint。因此阶段 2 的分组拖动排序无法
+持久化到后端。阶段 4 接入时不得伪装为已保存：在后端增加顺序字段与批量排序接口前，只能保留本地
+临时排序，或禁用该交互并给出说明。
+
+当前实现保留分组拖动并在完成后明确提示“仅在本地调整，后端尚未持久化”。创建、重命名、删除分组
+以及跨分组移动任务均使用真实 API。
+
+User Comment Controller 仍提供创建评论端点，但产品定义把节点评论视为执行态。本前端没有封装或展示
+评论写入口，只读取评论。建议后端后续同步收窄权限，避免直接请求绕过 UI。
+
+User Change command 不支持 Admin 端的 `replace_candidate`。用户重复提交候选版本时，前端先按当前
+`lock_version` 撤回活动 Change，再创建新 Change；这两个请求不是原子操作。后端若增加 User 可用的
+原子替换命令，应改为单请求。
+
+## 4. 实现设计
+
+### 4.1 数据与认证
+
+- `WorkbenchProvider` 启动时恢复 Access/Refresh Token，读取 `/me`，随后加载组织；
+- 组织切换后加载 Task Group、Delivery Request，并读取各 Request workspace 以展示待审批入口；
+- Request 详情按需并行加载发布图、执行态、workspace、版本、Change、开发者资料和只读评论；
+- 页面只消费 camelCase domain model，`src/lib/api/mappers.ts` 负责 wire contract 转换；
+- 登出先调用服务端撤销 Refresh Token，再清除本地 Session；
+- 昵称、联系方式和头像上传均调用真实 Profile API。
+
+### 4.2 登录方式
+
+- 邮箱密码登录、注册接入 User API；
+- Google 通过 Google Identity Services 获取 credential，再交给 Wayline 后端换取 Session；
+- GitHub 使用 S256 PKCE，callback 校验 `state` 后提交 `code` 与 `code_verifier`；
+- OAuth Client ID 仅为公开前端配置，分别使用 `VITE_GOOGLE_CLIENT_ID`、
+  `VITE_GITHUB_CLIENT_ID`；未配置时不伪造登录结果。
+
+### 4.3 图编辑与审批
+
+- 进入编辑器从后端获取 User Lease，30 秒续租，离开页面尽力释放；Lease 不可用时编辑器只读；
+- 节点可自由新增、连接和删除，保存草稿不要求全图连通，提交审批时才做完整结构校验；
+- 保存、恢复携带 `expected_current_version_id` 和 `lease_token`；
+- Execution、负责人和 Comment 在用户端始终只读；
+- 审批详情加载服务端结构 diff；确认、要求修改和撤回携带最新 `lock_version`。
+
+### 4.4 环境
+
+| 构建模式 | API URL 来源 |
+| --- | --- |
+| development | `.env.development` 的 `VITE_API_BASE_URL` |
+| production | `.env.production` 的 `VITE_API_BASE_URL` |
+
+Dev/Prod Session key 也按构建环境隔离，避免 Token 跨环境复用。
+
+### 4.5 C 端文案规范
+
+- 页面以用户任务为中心，使用“需求、交付计划、进度、确认、协作空间”等用户可理解的概念；
+- 不向用户展示 Hub、Admin、User App、API、Lease、PKCE、运行态等系统架构或实现术语；
+- 不直接展示后端错误、状态枚举和内部资源 ID。错误信息需说明发生了什么，以及用户可以如何继续；
+- 版本和变更优先展示名称；确需区分记录时，仅展示短编号作为客户支持参考；
+- 中英文遵循同一信息层级，默认语言为英文，中文切换后不得残留英文状态或操作文案。
+
+### 4.6 FAQ 与版本确认说明
+
+- 新增 `/faq` 帮助页面，并从侧栏与顶部帮助入口访问；
+- 以 C 端语言说明“保存版本 → 提交确认 → 双方确认 → 正式计划生效”的完整关系；
+- 明确保存版本不会替换正式计划，提交者不会被自动视为已确认，替换确认版本后双方需重新确认；
+- 明确“正式发布任务计划”只代表该计划成为双方认可的执行依据，不代表任务已完成，也不等同于软件已部署上线；
+- 说明历史恢复会创建新的编辑版本，仍需重新提交并经双方确认后才可正式生效；
+- FAQ 提供完整中英文内容，默认语言继续为英文。
+
+### 4.7 开发环境部署依赖
+
+2026-10-22 对开发 Gateway 进行真实写入联调后确认：本地后端已经实现 User 昵称更新、User 登出和
+User 任务图编辑能力，但当前开发环境部署仍是旧版本，以下路由返回 404：
+
+- `PATCH /user/api/v1/user/me`；
+- `POST /user/api/v1/user/logout`；
+- `POST /hub/api/v1/delivery-requests/{id}/edit-lease`。
+
+Edit Lease、保存版本和恢复版本属于同一批 User 图编辑能力；在新后端部署进入开发环境前，用户端图编辑器
+会保持只读并显示可理解的提示。登出仍会可靠清除浏览器本地 Session，但旧部署暂时无法撤销服务端
+Refresh Token。
+
+该部署差异不通过前端降级或伪造成功规避。最新后端部署完成后，需重新执行昵称、登出，以及
+Lease acquire/renew/release、Version save/restore、Change confirm/request changes/withdraw 的完整验收。
+
+### 4.8 CLI 设备授权验证页
+
+- 新增独立路由 `/cli/activate`，不进入工作台导航，也不要求用户先创建组织；页面只要求有效的普通
+  Wayline 网页登录态；
+- CLI 提供的 `verification_uri_complete` 只负责预填一次性授权码。页面必须先调用
+  `POST /user/api/v1/user/cli/device-authorizations/inspect`，只有后端返回仍在等待且未过期的请求后，
+  才展示允许与拒绝操作；
+- 确认页展示 Wayline CLI、设备名、发起时间、当前登录账号、剩余有效时间和授权能力边界，并要求用户
+  核对页面授权码与终端一致；不得显示或接触 `device_code`、CLI Token 或 Refresh Token；
+- 用户通过 `POST /user/api/v1/user/cli/device-authorizations/decision` 明确提交 `approve` 或 `deny`；
+  URL 参数、页面加载和倒计时结束均不得自动批准；
+- `410104` 统一解释为授权码无效、过期或已使用，`410105`/409 解释为请求已经处理；错误文案不暴露
+  后端内部实现；提交期间禁用重复操作，过期后只允许输入新授权码；
+- 未登录访问时跳转至 `/sign-in?return_to=...`。邮箱密码、Google、GitHub PKCE 以及注册流程均保留经过
+  本地路径校验的 return path，成功后返回原授权页；拒绝绝对 URL 和 `//` 开头的开放重定向；
+- 授权完成后只提示返回终端，由 CLI 继续轮询并换取凭证；浏览器端不读取或展示 CLI 凭证；
+- 页面提供完整中英文内容并遵循默认英文、Axiom 深色终端风格、键盘操作、移动端布局和可读错误反馈。
+
+## 5. 验证结果
+
+2026-10-22 执行：
+
+```bash
+pnpm --filter front-wayline-user check
+```
+
+前端原接入结果：TypeScript、ESLint、33 项 Vitest 与 Vite production build 全部通过。
+
+CLI 设备授权页新增后再次执行完整 `check`：TypeScript、ESLint、36 项 Vitest 与 Vite production build
+全部通过。测试覆盖授权 API 路径与请求体、return path 开放重定向防护以及中英文资源键一致性。
+
+开发 Gateway 的匿名契约探测返回 `401 / 410102`，确认
+`POST /user/api/v1/user/cli/device-authorizations/inspect` 已部署且要求登录；未创建真实授权请求，也未改变
+服务端数据。允许/拒绝的端到端验收需由 CLI 发起一个真实的一次性授权码后完成。
+
+后端本地结果：相关 User/Workflow Router 与 Service 共 33 项 Vitest 通过；OpenAPI 生成校验和全仓
+TypeScript typecheck 通过。
+
+开发环境真实 API 已通过：注册、读取个人资料、更新联系方式、创建/读取/重命名组织、创建/读取/重命名/
+删除任务分组、创建/读取/移动交付需求、读取 Workspace、Published Graph、Execution、Version 与 Change
+列表，以及 Access Token 刷新。昵称更新、User Edit Lease 与 User 登出因 4.7 所述部署差异尚未通过。
+
+## 6. 验收标准
+
+- 刷新页面后 Session 和服务端数据可恢复；
+- 所有产品写操作通过真实 API，并正确反映 loading/error/conflict；
+- User 无 Execution 和 Comment 写入口；
+- Dev/Prod 构建命中各自 Gateway URL；
+- CLI 完整链接可预填授权码但不会自动批准，未登录后可登录并返回同一请求；
+- 无效、过期、已处理、允许和拒绝五类结果均有明确页面状态，CLI 凭证不会进入浏览器；
+- `pnpm --filter front-wayline-user check` 全部通过；
+- 开发环境部署 4.7 所列后端能力，并完成剩余真实 API 验收；
+- 全部通过后再进入阶段 4 审批。
