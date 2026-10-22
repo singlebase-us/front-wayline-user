@@ -10,16 +10,16 @@ import { formatDateTime } from '@/domain/workbench';
 
 export default function OverviewPage() {
   const { t, i18n } = useTranslation();
-  const { currentOrganization, requests, changes } = useWorkbench();
+  const { currentOrganization, requests } = useWorkbench();
   const navigate = useNavigate();
   const scoped = requests.filter((item) => item.organizationId === currentOrganization?.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const activeChange = changes.find((item) => item.status === 'waiting_review');
+  const activeRequest = scoped.find((item) => item.openChange?.status === 'waiting_review');
 
   return (
     <div className="wl-page">
       <PageHeading eyebrow={t('overview.eyebrow')} title={t('overview.greeting', { name: currentOrganization?.name })} description={t('overview.description')} action={<Button className="wl-primary-button" onClick={() => navigate('/requests?create=1')}><Plus />{t('overview.createRequest')}</Button>} />
-      {activeChange && (
-        <Link to={`/requests/${activeChange.requestId}/reviews/${activeChange.id}`} className="wl-review-banner">
+      {activeRequest?.openChange && (
+        <Link to={`/requests/${activeRequest.id}/reviews/${activeRequest.openChange.id}`} className="wl-review-banner">
           <span className="wl-review-banner__icon"><GitPullRequestArrow /></span>
           <span><small>{t('overview.actionLabel')}</small><strong>{t('overview.actionTitle')}</strong><em>{t('overview.actionDescription')}</em></span>
           <ArrowRight />

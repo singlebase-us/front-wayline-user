@@ -40,6 +40,15 @@ export interface DeliveryRequest {
   userId: string;
   createdAt: string;
   updatedAt: string;
+  openChange: OpenChangeSummary | null;
+}
+
+export interface OpenChangeSummary {
+  id: string;
+  status: Extract<ChangeStatus, 'waiting_review' | 'changes_requested'>;
+  userConfirmed: boolean;
+  adminConfirmed: boolean;
+  updatedAt: string;
 }
 
 export interface DeveloperProfile {
@@ -76,7 +85,7 @@ export interface TaskGraph {
   publishedVersionId: string;
   nodes: TaskNode[];
   edges: Array<{ ref: string; source: string; target: string }>;
-  summary: { ref: string; title: string };
+  summary: { ref: string; title: string } | null;
 }
 
 export interface TaskGraphVersionTaskNode {
@@ -146,6 +155,23 @@ export interface ReviewDiff {
   added: Array<{ ref: string; title: string; estimate: string }>;
   updated: Array<{ ref: string; before: string; after: string }>;
   removed: Array<{ ref: string; title: string }>;
+  graph: TaskGraphVersionDiff;
+}
+
+export interface TaskGraphVersionDiff {
+  nodes: {
+    added: TaskGraphVersionNode[];
+    removed: TaskGraphVersionNode[];
+    updated: Array<{ before: TaskGraphVersionNode; after: TaskGraphVersionNode }>;
+  };
+  edges: {
+    added: TaskGraphVersionPayload['graph']['edges'];
+    removed: TaskGraphVersionPayload['graph']['edges'];
+    updated: Array<{
+      before: TaskGraphVersionPayload['graph']['edges'][number];
+      after: TaskGraphVersionPayload['graph']['edges'][number];
+    }>;
+  };
 }
 
 export interface CreateRequestInput {
@@ -156,9 +182,9 @@ export interface CreateRequestInput {
 
 export function formatDuration(minutes: number | null, pendingLabel = '—'): string {
   if (minutes === null) return pendingLabel;
-  if (minutes < 60) return `${minutes}m`;
-  const hours = minutes / 60;
-  return Number.isInteger(hours) ? `${hours}h` : `${hours.toFixed(1)}h`;
+  if (minutes <= 60) return `${minutes} MIN`;
+  if (minutes <= 24 * 60) return `${(minutes / 60).toFixed(1)} HOUR`;
+  return `${(minutes / (24 * 60)).toFixed(1)} DAY`;
 }
 
 export function formatDateTime(value: string, locale = 'zh-CN'): string {

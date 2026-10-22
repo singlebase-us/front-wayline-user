@@ -30,30 +30,35 @@ export const mockRequests: DeliveryRequest[] = [
     title: '重构订阅结账与发票流程', description: '把结账、支付结果确认与发票申请拆成清晰步骤，并补齐失败恢复路径。',
     status: 'developing', currentVersionId: 'version-v4', publishedVersionId: 'version-v3', lockVersion: 4,
     userId: 'user-alice', createdAt: '2026-10-14T02:30:00.000Z', updatedAt: '2026-10-22T06:42:00.000Z',
+    openChange: { id: 'change-v4', status: 'waiting_review', userConfirmed: false, adminConfirmed: true, updatedAt: '2026-10-22T06:36:00.000Z' },
   },
   {
     id: 'request-audit', organizationId: 'org-northstar', taskGroupId: 'group-platform',
     title: '生产环境安全基线审计', description: '检查权限、密钥、日志和备份策略，输出可执行的修复清单。',
     status: 'planning', currentVersionId: 'version-audit-v2', publishedVersionId: 'version-audit-v1', lockVersion: 2,
     userId: 'user-alice', createdAt: '2026-10-20T09:00:00.000Z', updatedAt: '2026-10-22T03:18:00.000Z',
+    openChange: null,
   },
   {
     id: 'request-metrics', organizationId: 'org-northstar', taskGroupId: 'group-default',
     title: '补齐核心业务监控指标', description: '为注册、支付和任务执行链路增加可观测性。',
     status: 'planning', currentVersionId: 'version-metrics-v1', publishedVersionId: 'version-metrics-v1', lockVersion: 0,
     userId: 'user-alice', createdAt: '2026-10-21T08:12:00.000Z', updatedAt: '2026-10-21T08:12:00.000Z',
+    openChange: null,
   },
   {
     id: 'request-upload', organizationId: 'org-northstar', taskGroupId: 'group-platform',
     title: '大文件上传稳定性修复', description: '修复弱网下分片重试导致文件损坏的问题。',
     status: 'completed', currentVersionId: 'version-upload-v2', publishedVersionId: 'version-upload-v2', lockVersion: 3,
     userId: 'user-alice', createdAt: '2026-10-02T02:30:00.000Z', updatedAt: '2026-10-18T11:06:00.000Z',
+    openChange: null,
   },
   {
     id: 'request-signal', organizationId: 'org-signal', taskGroupId: 'group-signal-default',
     title: 'Webhook 重试策略', description: '为合作方 Webhook 增加指数退避与失败可见性。',
     status: 'developing', currentVersionId: 'version-signal-v1', publishedVersionId: 'version-signal-v1', lockVersion: 1,
     userId: 'user-alice', createdAt: '2026-10-18T02:30:00.000Z', updatedAt: '2026-10-21T11:06:00.000Z',
+    openChange: null,
   },
 ];
 
@@ -153,5 +158,20 @@ export const mockReviewDiff: ReviewDiff = {
   added: [{ ref: 'n_mobile', title: '移动端验收与弱网恢复', estimate: '3h' }],
   updated: [{ ref: 'n_frontend', before: '完成桌面端结账与支付结果展示', after: '完成响应式结账、支付结果与发票抬头展示' }],
   removed: [],
+  graph: {
+    nodes: {
+      added: [{ ref: 'n_mobile', type: 'task', attributes: { title: '移动端验收与弱网恢复', description: '验证移动端付款结果页，并覆盖弱网恢复路径。', estimated_minutes: 180, estimate_source: 'ai' } }],
+      removed: [],
+      updated: [{
+        before: { ref: 'n_frontend', type: 'task', attributes: { title: '前端结账体验', description: '完成桌面端结账与支付结果展示。', estimated_minutes: 300, estimate_source: 'manual' } },
+        after: { ref: 'n_frontend', type: 'task', attributes: { title: '前端结账体验', description: '完成响应式结账、支付结果与发票抬头展示。', estimated_minutes: 300, estimate_source: 'manual' } },
+      }],
+    },
+    edges: {
+      added: [{ ref: 'e6', source: 'n_mobile', target: 'n_observe' }],
+      removed: [],
+      updated: [],
+    },
+  },
 };
 

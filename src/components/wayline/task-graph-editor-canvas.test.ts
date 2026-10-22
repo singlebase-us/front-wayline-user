@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { flowNode, independentTaskPosition } from './task-graph-editor-canvas';
+import { flowNode, independentTaskPosition, taskNodeStatusClass } from './task-graph-editor-canvas';
 
 describe('task graph editor node placement', () => {
   it('places the first free task before the final objective without creating ordering semantics', () => {
@@ -22,5 +22,15 @@ describe('task graph editor node placement', () => {
     );
 
     expect(independentTaskPosition([task, summary])).toEqual({ x: 320, y: 334 });
+  });
+});
+
+describe('task graph node status indicator', () => {
+  it('maps task execution states to their left-edge indicator classes', () => {
+    expect(taskNodeStatusClass('completed')).toBe('is-completed');
+    expect(taskNodeStatusClass('designing')).toBe('is-in-progress');
+    expect(taskNodeStatusClass('implementing')).toBe('is-in-progress');
+    expect(taskNodeStatusClass('not_started')).toBe('is-not-started');
+    expect(taskNodeStatusClass()).toBe('is-not-started');
   });
 });

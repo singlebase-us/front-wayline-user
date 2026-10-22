@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -24,12 +24,16 @@ interface CreateOrganizationDialogProps {
 export function CreateOrganizationDialog({ open, onOpenChange, onCreated }: CreateOrganizationDialogProps) {
   const { t } = useTranslation();
   const [name, setName] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const { createOrganization } = useWorkbench();
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const organizationName = name.trim();
-    if (!organizationName) return;
+    if (!organizationName || submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
 
     try {
       await createOrganization(organizationName);
@@ -39,6 +43,9 @@ export function CreateOrganizationDialog({ open, onOpenChange, onCreated }: Crea
       toast.success(t('createOrganization.success', { name: organizationName }));
     } catch (error) {
       toast.error(userFacingError(error, t));
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
   };
 
@@ -59,11 +66,12 @@ export function CreateOrganizationDialog({ open, onOpenChange, onCreated }: Crea
               maxLength={255}
               placeholder={t('createOrganization.placeholder')}
               required
+              disabled={submitting}
             />
           </Field>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
-            <Button className="wl-primary-button" type="submit" disabled={!name.trim()}>{t('createOrganization.submit')}</Button>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>{t('common.cancel')}</Button>
+            <Button className="wl-primary-button" type="submit" disabled={!name.trim() || submitting}>{t(submitting ? 'createOrganization.submitting' : 'createOrganization.submit')}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

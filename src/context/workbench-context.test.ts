@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { filterRequests, reorderTaskGroups } from './workbench-helpers';
+import { describe, expect, it, vi } from 'vitest';
+import { filterRequests, moveRequestToGroup, reorderTaskGroups, rollbackRequestGroupMove, runKeyedSingleFlight, runSingleFlight, shouldResetRequestDetails } from './workbench-helpers';
 import { mockGroups, mockRequests } from '@/mock/workbench-data';
 
 describe('filterRequests', () => {
@@ -13,7 +13,6 @@ describe('filterRequests', () => {
     expect(result[0].id).toBe('request-checkout');
   });
 });
-
 describe('reorderTaskGroups', () => {
   it('reorders only groups in the selected organization', () => {
     const result = reorderTaskGroups(mockGroups, 'org-northstar', 'group-platform', 'group-default', 'before');
@@ -36,3 +35,107 @@ describe('reorderTaskGroups', () => {
   });
 });
 
+describe('optimistic request movement', () => {
+  it('moves a request to its target group before the server responds', () => {
+    const request = mockRequests[0];
+    expect(request).toBeDefined();
+    if (!request) return;
+
+    const result = moveRequestToGroup(mockRequests, request.id, 'group-growth');
+
+    expect(result.find((item) => item.id === request.id)?.taskGroupId).toBe('group-growth');
+    expect(result.filter((item) => item.id !== request.id)).toEqual(mockRequests.filter((item) => item.id !== request.id));
+  });
+
+  it('rolls back a failed move without overwriting a newer move', () => {
+    const previous = mockRequests[0];
+    expect(previous).toBeDefined();
+    if (!previous) return;
+    const optimistic = moveRequestToGroup(mockRequests, previous.id, 'group-growth');
+    expect(rollbackRequestGroupMove(optimistic, previous, 'group-growth')).toEqual(mockRequests);
+
+    const movedAgain = moveRequestToGroup(optimistic, previous.id, 'group-default');
+    expect(rollbackRequestGroupMove(movedAgain, previous, 'group-growth')).toEqual(movedAgain);
+  });
+});
+
+describe('shouldResetRequestDetails', () => {
+  it('does not clear a detail graph when the same organization resource load finishes later', () => {
+    expect(shouldResetRequestDetails('organization-1', 'organization-1')).toBe(false);
+  });
+
+  it('clears organization-scoped details when the selected organization changes', () => {
+    expect(shouldResetRequestDetails('organization-1', 'organization-2')).toBe(true);
+    expect(shouldResetRequestDetails(null, 'organization-1')).toBe(true);
+  });
+});
+
+describe('runSingleFlight', () => {
+  it('shares one in-flight creation request across repeated submits', async () => {
+    let resolveRequest: (() => void) | undefined;
+    const request = new Promise<void>((resolve) => {
+      resolveRequest = resolve;
+    });
+    const operation = vi.fn(() => request);
+    const activeRequest = { current: null };
+
+    const first = runSingleFlight(activeRequest, operation);
+    const second = runSingleFlight(activeRequest, operation);
+
+    expect(operation).toHaveBeenCalledTimes(1);
+    expect(second).toBe(first);
+
+    resolveRequest?.();
+    await first;
+  });
+
+  it('reports pending state around one shared in-flight write', async () => {
+    let resolveRequest: (() => void) | undefined;
+    const request = new Promise<void>((resolve) => {
+      resolveRequest = resolve;
+    });
+    const pendingStates: boolean[] = [];
+    const activeRequest = { current: null };
+
+    const first = runSingleFlight(activeRequest, () => request, {
+      onStart: () => pendingStates.push(true),
+      onFinish: () => pendingStates.push(false),
+    });
+    const second = runSingleFlight(activeRequest, () => request, {
+      onStart: () => pendingStates.push(true),
+      onFinish: () => pendingStates.push(false),
+    });
+
+    expect(first).toBe(second);
+    expect(pendingStates).toEqual([true]);
+
+    resolveRequest?.();
+    await first;
+    expect(pendingStates).toEqual([true, false]);
+  });
+});
+
+describe('runKeyedSingleFlight', () => {
+  it('deduplicates concurrent detail loads but fetches fresh data after completion', async () => {
+    const activeRequests = new Map<string, Promise<string>>();
+    let resolveFirst: ((value: string) => void) | undefined;
+    const firstRequest = new Promise<string>((resolve) => {
+      resolveFirst = resolve;
+    });
+    const operation = vi.fn()
+      .mockReturnValueOnce(firstRequest)
+      .mockResolvedValueOnce('fresh graph');
+
+    const first = runKeyedSingleFlight(activeRequests, 'request-1', operation);
+    const duplicate = runKeyedSingleFlight(activeRequests, 'request-1', operation);
+    expect(duplicate).toBe(first);
+    expect(operation).toHaveBeenCalledTimes(1);
+
+    resolveFirst?.('old graph');
+    await first;
+    const refreshed = runKeyedSingleFlight(activeRequests, 'request-1', operation);
+
+    await expect(refreshed).resolves.toBe('fresh graph');
+    expect(operation).toHaveBeenCalledTimes(2);
+  });
+});

@@ -24,6 +24,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import type { DeveloperProfile, TaskExecution, TaskGraphVersionNode, TaskGraphVersionPayload } from '@/domain/workbench';
 import { formatDuration } from '@/domain/workbench';
+import type { TaskGraphEdgeVisualChange, TaskGraphNodeVisualChange, TaskGraphVisualChanges } from '@/domain/task-graph-approval-preview';
 
 const nodeWidth = 252;
 const taskNodeHeight = 150;
@@ -32,10 +33,12 @@ const elk = new ELK();
 
 interface TaskGraphNodeData extends Record<string, unknown> {
   entity: TaskGraphVersionNode;
+  visualChange?: TaskGraphNodeVisualChange;
 }
 
 interface TaskGraphEdgeData extends Record<string, unknown> {
   ref: string;
+  visualChange?: TaskGraphEdgeVisualChange;
 }
 
 export type TaskFlowNode = Node<TaskGraphNodeData, 'taskGraph'>;
@@ -50,7 +53,7 @@ const runtimeContext = createContext<{
 
 const nodeTypes = { taskGraph: TaskGraphNodeCard };
 
-export async function layoutTaskGraph(payload: TaskGraphVersionPayload): Promise<{ nodes: TaskFlowNode[]; edges: TaskFlowEdge[] }> {
+export async function layoutTaskGraph(payload: TaskGraphVersionPayload, changes?: TaskGraphVisualChanges): Promise<{ nodes: TaskFlowNode[]; edges: TaskFlowEdge[] }> {
   const layout = await elk.layout({
     id: 'task-graph',
     layoutOptions: {
@@ -70,8 +73,8 @@ export async function layoutTaskGraph(payload: TaskGraphVersionPayload): Promise
   } satisfies ElkNode);
   const positions = new Map((layout.children ?? []).map((node) => [node.id, { x: node.x ?? 0, y: node.y ?? 0 }]));
   return {
-    nodes: payload.graph.nodes.map((entity) => flowNode(entity, positions.get(entity.ref) ?? { x: 0, y: 0 })),
-    edges: payload.graph.edges.map(flowEdge),
+    nodes: payload.graph.nodes.map((entity) => flowNode(entity, positions.get(entity.ref) ?? { x: 0, y: 0 }, changes?.nodes[entity.ref])),
+    edges: payload.graph.edges.map((edge) => flowEdge(edge, changes?.edges[edge.ref])),
   };
 }
 
@@ -85,7 +88,7 @@ export function flowToPayload(nodes: TaskFlowNode[], edges: TaskFlowEdge[]): Tas
   };
 }
 
-export function flowNode(entity: TaskGraphVersionNode, position: { x: number; y: number }): TaskFlowNode {
+export function flowNode(entity: TaskGraphVersionNode, position: { x: number; y: number }, visualChange?: TaskGraphNodeVisualChange): TaskFlowNode {
   return {
     id: entity.ref,
     type: 'taskGraph',
@@ -94,7 +97,7 @@ export function flowNode(entity: TaskGraphVersionNode, position: { x: number; y:
     height: entity.type === 'summary' ? summaryNodeHeight : taskNodeHeight,
     sourcePosition: Position.Right,
     targetPosition: Position.Left,
-    data: { entity },
+    data: { entity, visualChange },
   };
 }
 
@@ -113,15 +116,27 @@ export function independentTaskPosition(nodes: TaskFlowNode[]): { x: number; y: 
   };
 }
 
-export function flowEdge(edge: TaskGraphVersionPayload['graph']['edges'][number]): TaskFlowEdge {
+export function taskNodeStatusClass(status?: TaskExecution['status']): string {
+  if (status === 'completed') return 'is-completed';
+  if (status === 'designing' || status === 'implementing') return 'is-in-progress';
+  return 'is-not-started';
+}
+
+export function flowEdge(edge: TaskGraphVersionPayload['graph']['edges'][number], visualChange?: TaskGraphEdgeVisualChange): TaskFlowEdge {
+  const color = visualChange ? diffColor(visualChange.kind) : '#7e7e7e';
   return {
     id: edge.ref,
     source: edge.source,
     target: edge.target,
     type: 'smoothstep',
-    data: { ref: edge.ref },
-    markerEnd: { type: MarkerType.ArrowClosed, color: '#b4b4b4' },
-    style: { stroke: '#7e7e7e', strokeWidth: 1.6 },
+    data: { ref: edge.ref, visualChange },
+    className: visualChange ? `wl-graph-edge--${visualChange.kind}` : undefined,
+    markerEnd: { type: MarkerType.ArrowClosed, color },
+    style: {
+      stroke: color,
+      strokeWidth: visualChange ? 2.6 : 1.6,
+      strokeDasharray: visualChange?.kind === 'removed' ? '7 5' : undefined,
+    },
   };
 }
 
@@ -189,12 +204,14 @@ export function TaskGraphEditorCanvas({
 
 export function TaskGraphViewerCanvas({
   payload,
+  changes,
   executions,
   developers,
   selectedNodeId,
   onNodeClick,
 }: {
   payload: TaskGraphVersionPayload;
+  changes?: TaskGraphVisualChanges;
   executions: TaskExecution[];
   developers: DeveloperProfile[];
   selectedNodeId: string | null;
@@ -206,11 +223,11 @@ export function TaskGraphViewerCanvas({
   useEffect(() => {
     let active = true;
     setElements(null);
-    void layoutTaskGraph(payload).then((next) => {
+    void layoutTaskGraph(payload, changes).then((next) => {
       if (active) setElements(next);
     });
     return () => { active = false; };
-  }, [payload]);
+  }, [changes, payload]);
 
   if (!elements) return <div className="wl-graph-flow-loading">{t('requestDetail.graphLoading')}</div>;
 
@@ -249,6 +266,7 @@ function TaskGraphNodeCard({ data, selected }: NodeProps<TaskFlowNode>) {
   const { t } = useTranslation();
   const runtime = useContext(runtimeContext);
   const node = data.entity;
+  const visualChange = data.visualChange;
   const connectionClass = runtime.sourceId
     ? node.ref === runtime.sourceId
       ? 'is-connection-source'
@@ -256,14 +274,16 @@ function TaskGraphNodeCard({ data, selected }: NodeProps<TaskFlowNode>) {
         ? 'is-connection-target'
         : 'is-connection-blocked'
     : '';
+  const diffClass = visualChange ? `is-diff-${visualChange.kind}` : '';
   if (node.type === 'summary') {
     return (
-      <article className={`wl-editor-node wl-editor-node--summary ${selected ? 'is-selected' : ''} ${connectionClass}`}>
+      <article className={`wl-editor-node wl-editor-node--summary ${selected ? 'is-selected' : ''} ${connectionClass} ${diffClass}`}>
         <Handle type="target" position={Position.Left} isConnectable={false} />
         <span className="wl-editor-node__code">{t('graphEditor.finalGoalLabel')}</span>
         <Flag size={18} />
-        <strong>{node.attributes.title}</strong>
+        <strong className={isChanged(visualChange, 'title') ? 'is-diff-value' : ''}>{node.attributes.title}</strong>
         <small>{t('graphEditor.summaryHint')}</small>
+        {visualChange && <DiffLabel kind={visualChange.kind} />}
       </article>
     );
   }
@@ -272,19 +292,33 @@ function TaskGraphNodeCard({ data, selected }: NodeProps<TaskFlowNode>) {
     .map((id) => runtime.developers.get(id))
     .filter((person): person is DeveloperProfile => Boolean(person)) ?? [];
   return (
-    <article className={`wl-editor-node ${selected ? 'is-selected' : ''} ${connectionClass}`}>
+    <article className={`wl-editor-node ${selected ? 'is-selected' : ''} ${connectionClass} ${taskNodeStatusClass(execution?.status)} ${diffClass}`}>
       <Handle type="target" position={Position.Left} isConnectable={false} />
       <Handle type="source" position={Position.Right} isConnectable={false} />
       <header><span>{execution ? t(`priority.${execution.priority}`) : t('graphEditor.noRuntime')}</span><AssigneeAvatars assignees={assignees} total={execution?.assigneeIds.length ?? 0} /></header>
-      <strong>{node.attributes.title}</strong>
-      <p>{node.attributes.description}</p>
+      <strong className={isChanged(visualChange, 'title') ? 'is-diff-value' : ''}>{node.attributes.title}</strong>
+      <p className={isChanged(visualChange, 'description') ? 'is-diff-value' : ''}>{node.attributes.description}</p>
       <footer>
         <span><Zap size={11} />{execution ? t(`status.${execution.status}`) : t('graphEditor.notStarted')}</span>
-        <span><Timer size={11} />{formatDuration(node.attributes.estimated_minutes, '—')}</span>
+        <span className={isChanged(visualChange, 'estimated_minutes') || isChanged(visualChange, 'estimate_source') ? 'is-diff-value' : ''}><Timer size={11} />{formatDuration(node.attributes.estimated_minutes, '—')}</span>
         <span title={assignees.map((person) => person?.name).join(', ')}><UsersRound size={11} />{assignees.length}</span>
       </footer>
+      {visualChange && <DiffLabel kind={visualChange.kind} />}
     </article>
   );
+}
+
+function DiffLabel({ kind }: { kind: TaskGraphNodeVisualChange['kind'] }) {
+  const { t } = useTranslation();
+  return <span className={`wl-editor-node__diff-label wl-editor-node__diff-label--${kind}`}>{t(`review.preview.${kind}`)}</span>;
+}
+
+function isChanged(change: TaskGraphNodeVisualChange | undefined, field: TaskGraphNodeVisualChange['changedFields'][number]): boolean {
+  return change?.kind === 'updated' && change.changedFields.includes(field);
+}
+
+function diffColor(kind: TaskGraphNodeVisualChange['kind']): string {
+  return { added: '#55b978', removed: '#d05b78', updated: '#da5c2c' }[kind];
 }
 
 function AssigneeAvatars({ assignees, total }: { assignees: DeveloperProfile[]; total: number }) {

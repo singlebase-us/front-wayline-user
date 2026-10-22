@@ -2,6 +2,7 @@ import { lazy } from 'react';
 import { Navigate, Outlet, createBrowserRouter, useLocation } from 'react-router';
 import { useWorkbench } from '@/context/workbench-context';
 import { returnToFromSearch, signInPath } from '@/lib/auth-return';
+import { decidePublicOnlyRoute, decideWorkspaceRoute } from './route-guards';
 import Loadable from '@/layouts/full/shared/loadable/Loadable';
 import Spinner from '@/views/spinner/Spinner';
 
@@ -19,6 +20,7 @@ const TaskGraphEditorPage = Loadable(lazy(() => import('@/views/wayline/task-gra
 const ReviewPage = Loadable(lazy(() => import('@/views/wayline/review-page')));
 const ProfileSettingsPage = Loadable(lazy(() => import('@/views/wayline/profile-settings-page')));
 const OrganizationSettingsPage = Loadable(lazy(() => import('@/views/wayline/organization-settings-page')));
+const SkillsPage = Loadable(lazy(() => import('@/views/wayline/skills-page')));
 const FaqPage = Loadable(lazy(() => import('@/views/wayline/faq-page')));
 const NotFoundPage = Loadable(lazy(() => import('@/views/wayline/not-found-page')));
 
@@ -31,21 +33,30 @@ function AuthenticatedRoute() {
 }
 
 function WorkspaceRoute() {
-  const { organizations } = useWorkbench();
-  if (organizations.length === 0 && window.location.pathname !== '/onboarding') {
-    return <Navigate to="/onboarding" replace />;
-  }
+  const { organizations, organizationsLoaded } = useWorkbench();
+  const location = useLocation();
+  const decision = decideWorkspaceRoute({
+    organizationsLoaded,
+    organizationCount: organizations.length,
+    pathname: location.pathname,
+  });
+  if (decision.type === 'loading') return <Spinner />;
+  if (decision.type === 'redirect') return <Navigate to={decision.to} replace />;
   return <Outlet />;
 }
 
 function PublicOnlyRoute() {
-  const { ready, user, organizations } = useWorkbench();
+  const { ready, user, organizations, organizationsLoaded } = useWorkbench();
   const location = useLocation();
-  if (!ready) return <Spinner />;
-  if (user) {
-    const returnTo = returnToFromSearch(location.search);
-    return <Navigate to={returnTo === '/' && organizations.length === 0 ? '/onboarding' : returnTo} replace />;
-  }
+  const decision = decidePublicOnlyRoute({
+    ready,
+    hasUser: Boolean(user),
+    organizationsLoaded,
+    organizationCount: organizations.length,
+    returnTo: returnToFromSearch(location.search),
+  });
+  if (decision.type === 'loading') return <Spinner />;
+  if (decision.type === 'redirect') return <Navigate to={decision.to} replace />;
   return <Outlet />;
 }
 
@@ -82,6 +93,7 @@ const router = createBrowserRouter([
               { path: '/requests/:requestId/reviews/:changeId', element: <ReviewPage /> },
               { path: '/settings/profile', element: <ProfileSettingsPage /> },
               { path: '/settings/organization', element: <OrganizationSettingsPage /> },
+              { path: '/skills', element: <SkillsPage /> },
               { path: '/faq', element: <FaqPage /> },
             ],
           },

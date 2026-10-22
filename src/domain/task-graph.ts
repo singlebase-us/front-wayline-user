@@ -18,9 +18,9 @@ export interface GraphValidation {
   nodeTitle?: string;
 }
 
-export function createTaskNode(): TaskGraphVersionNode {
+export function createTaskNode(existingRefs: Iterable<string> = []): TaskGraphVersionNode {
   return {
-    ref: stableRef('node'),
+    ref: compactRef('task', existingRefs),
     type: 'task',
     attributes: {
       title: 'New task',
@@ -31,16 +31,16 @@ export function createTaskNode(): TaskGraphVersionNode {
   };
 }
 
-export function createSummaryNode(): TaskGraphVersionNode {
+export function createSummaryNode(existingRefs: Iterable<string> = []): TaskGraphVersionNode {
   return {
-    ref: stableRef('node'),
+    ref: summaryRef(existingRefs),
     type: 'summary',
     attributes: { title: 'Final objective' },
   };
 }
 
-export function createGraphEdge(source: string, target: string) {
-  return { ref: stableRef('edge'), source, target };
+export function createGraphEdge(source: string, target: string, existingRefs: Iterable<string> = []) {
+  return { ref: compactRef('dependency', existingRefs), source, target };
 }
 
 export function emptyTaskGraphPayload(): TaskGraphVersionPayload {
@@ -61,6 +61,14 @@ export function cloneTaskGraphPayload(payload: TaskGraphVersionPayload): TaskGra
       edges: payload.graph.edges.map((edge) => ({ ...edge })),
     },
   };
+}
+
+export function prepareWorkingTaskGraph(payload: TaskGraphVersionPayload): TaskGraphVersionPayload {
+  const working = cloneTaskGraphPayload(payload);
+  if (!working.graph.nodes.some((node) => node.type === 'summary')) {
+    working.graph.nodes.push(createSummaryNode(working.graph.nodes.map((node) => node.ref)));
+  }
+  return working;
 }
 
 export function canonicalizeTaskGraph(payload: TaskGraphVersionPayload): TaskGraphVersionPayload {
@@ -164,9 +172,26 @@ export function validateTaskGraphConnection(
   return { valid: true };
 }
 
-function stableRef(type: 'node' | 'edge'): string {
-  const prefix = type === 'node' ? 'n_' : 'e_';
-  return `${prefix}${crypto.randomUUID().replace(/-/g, '').toUpperCase()}`;
+const compactRefAlphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+function compactRef(type: 'task' | 'dependency', existingRefs: Iterable<string>): string {
+  const prefix = type === 'task' ? 'n_T' : 'e_D';
+  const existing = new Set(existingRefs);
+  for (let attempt = 0; attempt < 32; attempt += 1) {
+    const bytes = crypto.getRandomValues(new Uint8Array(9));
+    const token = Array.from(bytes, (byte) => compactRefAlphabet[byte & 31]).join('');
+    const ref = `${prefix}${token}`;
+    if (!existing.has(ref)) return ref;
+  }
+  throw new Error('Unable to generate a unique task graph ref');
+}
+
+function summaryRef(existingRefs: Iterable<string>): string {
+  const existing = new Set(existingRefs);
+  if (!existing.has('n_SUMMARY')) return 'n_SUMMARY';
+  let suffix = 2;
+  while (existing.has(`n_SUMMARY${suffix}`)) suffix += 1;
+  return `n_SUMMARY${suffix}`;
 }
 
 function invalid(code: GraphValidationCode, nodeTitle?: string): GraphValidation {

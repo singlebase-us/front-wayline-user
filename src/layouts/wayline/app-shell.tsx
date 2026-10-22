@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router';
-import { Building2, ChevronDown, CircleHelp, FileStack, LayoutDashboard, LogOut, Menu, Settings, UserRound, X } from 'lucide-react';
+import { Building2, ChevronDown, CircleHelp, FileStack, LayoutDashboard, LogOut, Menu, Settings, Sparkles, UserRound, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { CreateOrganizationDialog } from '@/components/wayline/create-organization-dialog';
 import { Brand } from '@/components/wayline/brand';
@@ -15,6 +15,7 @@ const navItems = [
   { to: '/requests', labelKey: 'nav.requests', icon: FileStack, end: false },
   { to: '/settings/profile', labelKey: 'nav.profile', icon: UserRound, end: false },
   { to: '/settings/organization', labelKey: 'nav.organization', icon: Settings, end: false },
+  { to: '/skills', labelKey: 'nav.skills', icon: Sparkles, end: false },
   { to: '/faq', labelKey: 'nav.faq', icon: CircleHelp, end: false },
 ];
 

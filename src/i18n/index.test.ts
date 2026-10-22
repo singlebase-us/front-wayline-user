@@ -30,6 +30,16 @@ describe('i18n resources', () => {
     expect(i18n.t('requests.title')).toBe('Delivery requests');
   });
 
+  it('describes pending plan review as awaiting both sides without assigning blame', async () => {
+    await i18n.changeLanguage('zh-CN');
+    expect(i18n.t('requestDetail.reviewTitle')).toBe('交付计划更新等待双方确认');
+    expect(i18n.t('review.confirmedToast')).toBe('计划已确认');
+
+    await i18n.changeLanguage('en');
+    expect(i18n.t('requestDetail.reviewTitle')).toBe('An updated delivery plan is awaiting confirmation from both sides');
+    expect(i18n.t('review.confirmedToast')).toBe('Plan confirmed');
+  });
+
   it('localizes existing mock business content', async () => {
     await i18n.changeLanguage('en');
     expect(i18n.t('mock.requests.request-checkout.title')).toBe('Refactor subscription checkout and invoicing');

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   canonicalizeTaskGraph,
+  createGraphEdge,
+  createSummaryNode,
+  createTaskNode,
+  prepareWorkingTaskGraph,
   validateTaskGraph,
   validateTaskGraphConnection,
 } from './task-graph';
@@ -20,6 +24,34 @@ function validGraph(): TaskGraphVersionPayload {
 }
 
 describe('task graph validation', () => {
+  it('generates compact AI-readable refs for locally created graph elements', () => {
+    expect(createTaskNode().ref).toMatch(/^n_T[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{9}$/);
+    expect(createSummaryNode().ref).toBe('n_SUMMARY');
+    expect(createGraphEdge('n_TASK001', 'n_SUMMARY').ref).toMatch(/^e_D[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{9}$/);
+  });
+
+  it('adds one summary node when an empty payload enters the editor', () => {
+    const empty: TaskGraphVersionPayload = {
+      schema_version: 'task-graph-version/v1',
+      graph: { nodes: [], edges: [] },
+    };
+
+    const working = prepareWorkingTaskGraph(empty);
+
+    expect(working.graph.nodes).toHaveLength(1);
+    expect(working.graph.nodes[0]?.type).toBe('summary');
+    expect(empty.graph.nodes).toEqual([]);
+  });
+
+  it('keeps the existing summary instead of creating a duplicate', () => {
+    const graph = validGraph();
+
+    const working = prepareWorkingTaskGraph(graph);
+
+    expect(working.graph.nodes.filter((node) => node.type === 'summary')).toHaveLength(1);
+    expect(working.graph.nodes.find((node) => node.type === 'summary')?.ref).toBe('n_SUMMARY');
+  });
+
   it('accepts a DAG where every task reaches the final objective', () => {
     expect(validateTaskGraph(validGraph())).toEqual({ valid: true });
   });

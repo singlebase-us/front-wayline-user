@@ -4,6 +4,7 @@ import type {
   AuthResponse,
   CursorPage,
   DeliveryRequest,
+  DeliveryRequestListItem,
   DeliveryRequestChange,
   DeliveryRequestEditLease,
   DeliveryRequestVersion,
@@ -100,12 +101,16 @@ export const taskGroupsApi = {
 
 export const deliveryRequestsApi = {
   list: (organizationId: string, query: PageQuery & { task_group_id?: string; status?: DeliveryStatus } = {}) =>
-    dataOf<CursorPage<DeliveryRequest>>(
+    dataOf<CursorPage<DeliveryRequestListItem>>(
       apiClient.get(`${hubBase}/organizations/${organizationId}/delivery-requests`, { params: compactParams(query) }),
     ),
   get: (id: string) => dataOf<DeliveryRequest>(apiClient.get(`${hubBase}/delivery-requests/${id}`)),
   create: (organizationId: string, input: { task_group_id?: string; title: string; description: string }) =>
     dataOf<DeliveryRequest>(apiClient.post(`${hubBase}/organizations/${organizationId}/delivery-requests`, input)),
+  updateContent: (
+    id: string,
+    input: { title: string; description: string; expected_lock_version: number },
+  ) => dataOf<DeliveryRequest>(apiClient.patch(`${hubBase}/delivery-requests/${id}/content`, input)),
   moveToGroup: (id: string, taskGroupId: string) =>
     dataOf<DeliveryRequest>(apiClient.put(`${hubBase}/delivery-requests/${id}/task-group`, { task_group_id: taskGroupId })),
 };

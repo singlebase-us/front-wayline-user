@@ -10,19 +10,21 @@ import type {
   TaskGroup as ApiTaskGroup,
   TaskNodeComment as ApiTaskNodeComment,
   DeliveryRequest as ApiDeliveryRequest,
+  DeliveryRequestListItem as ApiDeliveryRequestListItem,
 } from './types';
-import type {
-  DeliveryChange,
-  DeliveryRequest,
-  DeliveryVersion,
-  DeveloperProfile,
-  HubUser,
-  Organization,
-  ReviewDiff,
-  TaskExecution,
-  TaskGraph,
-  TaskGroup,
-  TaskComment,
+import {
+  formatDuration,
+  type DeliveryChange,
+  type DeliveryRequest,
+  type DeliveryVersion,
+  type DeveloperProfile,
+  type HubUser,
+  type Organization,
+  type ReviewDiff,
+  type TaskExecution,
+  type TaskGraph,
+  type TaskGroup,
+  type TaskComment,
 } from '@/domain/workbench';
 
 export function mapHubUser(user: HubUserIdentity): HubUser {
@@ -69,6 +71,20 @@ export function mapDeliveryRequest(request: ApiDeliveryRequest): DeliveryRequest
     userId: request.user_id,
     createdAt: request.created_at,
     updatedAt: request.updated_at,
+    openChange: null,
+  };
+}
+
+export function mapDeliveryRequestListItem(request: ApiDeliveryRequestListItem): DeliveryRequest {
+  return {
+    ...mapDeliveryRequest(request),
+    openChange: request.open_change ? {
+      id: request.open_change.id,
+      status: request.open_change.status,
+      userConfirmed: request.open_change.user_confirmed,
+      adminConfirmed: request.open_change.admin_confirmed,
+      updatedAt: request.open_change.updated_at,
+    } : null,
   };
 }
 
@@ -120,10 +136,10 @@ export function mapTaskGraph(document: TaskGraphDocument): TaskGraph {
       commentCount: node.metadata.comment_count,
     })),
     edges: document.edges.map(({ ref, source, target }) => ({ ref, source, target })),
-    summary: {
-      ref: summary?.ref ?? 'summary',
-      title: summary?.attributes.title ?? 'Summary',
-    },
+    summary: summary ? {
+      ref: summary.ref,
+      title: summary.attributes.title,
+    } : null,
   };
 }
 
@@ -178,7 +194,7 @@ export function mapReviewDiff(diff: DeliveryRequestVersionDiff): ReviewDiff {
       ref: node.ref,
       title: nodeTitle(node),
       estimate: node.type === 'task' && node.attributes.estimated_minutes !== null
-        ? `${node.attributes.estimated_minutes}m`
+        ? formatDuration(node.attributes.estimated_minutes)
         : '—',
     })),
     updated: diff.nodes.updated.map(({ before, after }) => ({
@@ -187,5 +203,17 @@ export function mapReviewDiff(diff: DeliveryRequestVersionDiff): ReviewDiff {
       after: nodeTitle(after),
     })),
     removed: diff.nodes.removed.map((node) => ({ ref: node.ref, title: nodeTitle(node) })),
+    graph: {
+      nodes: {
+        added: diff.nodes.added,
+        removed: diff.nodes.removed,
+        updated: diff.nodes.updated,
+      },
+      edges: {
+        added: diff.edges.added,
+        removed: diff.edges.removed,
+        updated: diff.edges.updated,
+      },
+    },
   };
 }

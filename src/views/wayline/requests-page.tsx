@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type DragEvent, type FormEvent } from 'react';
-import { ArrowRight, ChevronDown, ChevronRight, Folder, FolderOpen, FolderPlus, GripVertical, MoreHorizontal, PencilLine, Plus, Search, Trash2, TriangleAlert } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { ArrowRight, ChevronDown, ChevronRight, Folder, FolderOpen, FolderPlus, GitCompareArrows, GripVertical, MoreHorizontal, PencilLine, Plus, Search, Trash2, TriangleAlert } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
@@ -31,6 +31,7 @@ export default function RequestsPage() {
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set(
     groups.filter((item) => item.organizationId === currentOrganization?.id).map((item) => item.id),
   ));
+  const [movingRequestIds, setMovingRequestIds] = useState<Set<string>>(() => new Set());
   const [dragged, setDragged] = useState<{ type: 'group' | 'request'; id: string } | null>(null);
   const [dropTarget, setDropTarget] = useState<{ groupId: string; position: 'before' | 'inside' | 'after' } | null>(null);
   const navigate = useNavigate();
@@ -49,24 +50,32 @@ export default function RequestsPage() {
 
   const closeCreate = (open: boolean) => { setCreateOpen(open); if (!open) { setCreateRequestGroupId(null); params.delete('create'); setParams(params, { replace: true }); } };
   const endDrag = () => { setDragged(null); setDropTarget(null); };
-  const dropOnGroup = async (event: DragEvent, targetGroupId: string, position: 'before' | 'inside' | 'after') => {
+  const dropOnGroup = (event: DragEvent, targetGroupId: string, position: 'before' | 'inside' | 'after') => {
     event.preventDefault();
     event.stopPropagation();
     if (!dragged) return;
     if (dragged.type === 'group' && position !== 'inside') {
       reorderGroups(dragged.id, targetGroupId, position);
+      endDrag();
       toast.success(t('requests.groupReorderedLocal'));
+      return;
     }
     if (dragged.type === 'request') {
       const request = requests.find((item) => item.id === dragged.id);
       if (request && request.taskGroupId !== targetGroupId) {
-        try {
-          await moveRequest(request.id, targetGroupId);
-          setExpandedGroups((current) => new Set(current).add(targetGroupId));
-          toast.success(t('requests.requestMoved'));
-        } catch (error) {
-          toast.error(userFacingError(error, t));
-        }
+        const requestId = request.id;
+        setExpandedGroups((current) => new Set(current).add(targetGroupId));
+        setMovingRequestIds((current) => new Set(current).add(requestId));
+        endDrag();
+        void moveRequest(requestId, targetGroupId)
+          .then(() => toast.success(t('requests.requestMoved')))
+          .catch((error: unknown) => toast.error(userFacingError(error, t)))
+          .finally(() => setMovingRequestIds((current) => {
+            const next = new Set(current);
+            next.delete(requestId);
+            return next;
+          }));
+        return;
       }
     }
     endDrag();
@@ -105,7 +114,7 @@ export default function RequestsPage() {
                 onDrop={(event) => {
                   const rect = event.currentTarget.getBoundingClientRect();
                   const position = dragged?.type === 'group' ? (event.clientY < rect.top + rect.height / 2 ? 'before' : 'after') : 'inside';
-                  void dropOnGroup(event, group.id, position);
+                  dropOnGroup(event, group.id, position);
                 }}
               >
                 <span
@@ -130,25 +139,32 @@ export default function RequestsPage() {
                 className="wl-tree-group__children"
                 role="group"
                 onDragOver={(event) => { if (dragged?.type === 'request') { event.preventDefault(); setDropTarget({ groupId: group.id, position: 'inside' }); } }}
-                onDrop={(event) => { void dropOnGroup(event, group.id, 'inside'); }}
+                onDrop={(event) => { dropOnGroup(event, group.id, 'inside'); }}
               >
-                {groupRequests.map((request) => <Link key={request.id} to={`/requests/${request.id}`} className={cn('wl-tree-request', dragged?.type === 'request' && dragged.id === request.id && 'is-dragging')} role="treeitem" draggable={false}>
+                {groupRequests.map((request) => {
+                  const moving = movingRequestIds.has(request.id);
+                  return <Link key={request.id} to={`/requests/${request.id}`} className={cn('wl-tree-request', request.openChange && 'has-open-change', dragged?.type === 'request' && dragged.id === request.id && 'is-dragging')} role="treeitem" draggable={false}>
                   <span
                     className="wl-tree-drag-handle"
                     role="button"
                     tabIndex={0}
-                    draggable
+                    draggable={!moving}
+                    aria-disabled={moving}
                     aria-label={t('requests.dragRequest', { name: t(`mock.requests.${request.id}.title`, { defaultValue: request.title }) })}
                     title={t('requests.dragRequest', { name: t(`mock.requests.${request.id}.title`, { defaultValue: request.title }) })}
                     onClick={(event) => { event.preventDefault(); event.stopPropagation(); }}
-                    onDragStart={(event) => { setDragged({ type: 'request', id: request.id }); event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', request.id); }}
+                    onDragStart={(event) => { if (moving) { event.preventDefault(); return; } setDragged({ type: 'request', id: request.id }); event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', request.id); }}
                     onDragEnd={endDrag}
                   ><GripVertical /></span>
                   <span className="wl-tree-request__branch" aria-hidden="true">└</span>
-                  <span className="wl-request-cell"><strong>{t(`mock.requests.${request.id}.title`, { defaultValue: request.title })}</strong><small>{t(`mock.requests.${request.id}.description`, { defaultValue: request.description })}</small></span>
+                  <span className="wl-request-cell">
+                    <strong>{t(`mock.requests.${request.id}.title`, { defaultValue: request.title })}</strong>
+                    <small>{t(`mock.requests.${request.id}.description`, { defaultValue: request.description })}</small>
+                    {request.openChange && <span className="wl-request-open-change"><GitCompareArrows />{t(request.openChange.status === 'waiting_review' ? 'requests.approvalWaiting' : 'requests.approvalChangesRequested')}</span>}
+                  </span>
                   <StatusMark status={request.status} />
                   <time>{formatDateTime(request.updatedAt, i18n.resolvedLanguage)}</time><ArrowRight />
-                </Link>)}
+                </Link>;})}
                 {groupRequests.length === 0 && <div className="wl-tree-group__empty">{t(query || status !== 'all' ? 'requests.noMatchingInGroup' : 'requests.emptyGroup')}</div>}
               </div>}
             </article>
@@ -174,13 +190,30 @@ function CreateRequestDialog({ open, onOpenChange, groups, initialGroupId, onSub
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [taskGroupId, setTaskGroupId] = useState(groups.find((item) => item.isDefault)?.id ?? groups[0]?.id ?? '');
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   useEffect(() => {
     if (!open) return;
     setTaskGroupId(initialGroupId && groups.some((group) => group.id === initialGroupId) ? initialGroupId : (groups.find((item) => item.isDefault)?.id ?? groups[0]?.id ?? ''));
   }, [groups, initialGroupId, open]);
-  const submit = async (event: FormEvent) => { event.preventDefault(); try { await onSubmit({ title, description, taskGroupId }); setTitle(''); setDescription(''); } catch (error) { toast.error(userFacingError(error, t)); } };
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      await onSubmit({ title, description, taskGroupId });
+      setTitle('');
+      setDescription('');
+    } catch (error) {
+      toast.error(userFacingError(error, t));
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
+  };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="wl-dialog-wide"><DialogHeader><div className="wl-eyebrow">{t('requests.newRequestLabel')}</div><DialogTitle>{t('requests.dialogTitle')}</DialogTitle><DialogDescription>{t('requests.dialogDescription')}</DialogDescription></DialogHeader><form onSubmit={submit} className="wl-form-stack"><Field label={t('requests.fieldTitle')}><Input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={255} placeholder={t('requests.titlePlaceholder')} required /></Field><Field label={t('requests.fieldDescription')} hint={t('requests.descriptionHint')}><Textarea rows={7} value={description} onChange={(event) => setDescription(event.target.value)} maxLength={20000} required /></Field><Field label={t('common.taskGroup')}><select className="wl-select" value={taskGroupId} onChange={(event) => setTaskGroupId(event.target.value)}>{groups.map((group) => <option key={group.id} value={group.id}>{group.isDefault ? t('common.defaultGroup') : t(`mock.groups.${group.id}`, { defaultValue: group.name ?? '' })}</option>)}</select></Field><DialogFooter><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button><Button className="wl-primary-button" type="submit">{t('requests.submit')}</Button></DialogFooter></form></DialogContent></Dialog>
+    <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="wl-dialog-wide"><DialogHeader><div className="wl-eyebrow">{t('requests.newRequestLabel')}</div><DialogTitle>{t('requests.dialogTitle')}</DialogTitle><DialogDescription>{t('requests.dialogDescription')}</DialogDescription></DialogHeader><form onSubmit={submit} className="wl-form-stack" aria-busy={submitting}><Field label={t('requests.fieldTitle')}><Input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={255} placeholder={t('requests.titlePlaceholder')} required /></Field><Field label={t('requests.fieldDescription')} hint={t('requests.descriptionHint')}><Textarea rows={7} value={description} onChange={(event) => setDescription(event.target.value)} maxLength={20000} required /></Field><Field label={t('common.taskGroup')}><select className="wl-select" value={taskGroupId} onChange={(event) => setTaskGroupId(event.target.value)}>{groups.map((group) => <option key={group.id} value={group.id}>{group.isDefault ? t('common.defaultGroup') : t(`mock.groups.${group.id}`, { defaultValue: group.name ?? '' })}</option>)}</select></Field><DialogFooter><Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>{t('common.cancel')}</Button><Button className="wl-primary-button" type="submit" disabled={submitting}>{t(submitting ? 'requests.submitting' : 'requests.submit')}</Button></DialogFooter></form></DialogContent></Dialog>
   );
 }
 
@@ -189,8 +222,25 @@ function CreateGroupDialog({ open, onOpenChange, onCreate }: {
 }) {
   const { t } = useTranslation();
   const [name, setName] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!name.trim() || submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      await onCreate(name.trim());
+      setName('');
+    } catch (error) {
+      toast.error(userFacingError(error, t));
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
+  };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}><DialogContent><DialogHeader><div className="wl-eyebrow">{t('requests.newGroupLabel')}</div><DialogTitle>{t('requests.createGroupTitle')}</DialogTitle><DialogDescription>{t('requests.createGroupDescription')}</DialogDescription></DialogHeader><form className="wl-form-stack" onSubmit={async (event) => { event.preventDefault(); if (!name.trim()) return; try { await onCreate(name.trim()); setName(''); } catch (error) { toast.error(userFacingError(error, t)); } }}><Field label={t('requests.groupName')}><Input value={name} onChange={(event) => setName(event.target.value)} maxLength={128} placeholder={t('requests.newGroupPlaceholder')} required autoFocus /></Field><DialogFooter><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button><Button type="submit" className="wl-primary-button"><FolderPlus />{t('requests.addGroup')}</Button></DialogFooter></form></DialogContent></Dialog>
+    <Dialog open={open} onOpenChange={onOpenChange}><DialogContent><DialogHeader><div className="wl-eyebrow">{t('requests.newGroupLabel')}</div><DialogTitle>{t('requests.createGroupTitle')}</DialogTitle><DialogDescription>{t('requests.createGroupDescription')}</DialogDescription></DialogHeader><form className="wl-form-stack" onSubmit={submit} aria-busy={submitting}><Field label={t('requests.groupName')}><Input value={name} onChange={(event) => setName(event.target.value)} maxLength={128} placeholder={t('requests.newGroupPlaceholder')} required autoFocus /></Field><DialogFooter><Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>{t('common.cancel')}</Button><Button type="submit" className="wl-primary-button" disabled={!name.trim() || submitting}><FolderPlus />{t(submitting ? 'requests.addingGroup' : 'requests.addGroup')}</Button></DialogFooter></form></DialogContent></Dialog>
   );
 }
 

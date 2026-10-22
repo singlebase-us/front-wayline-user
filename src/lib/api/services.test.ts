@@ -60,6 +60,54 @@ describe('Hub User API services', () => {
     expect('update' in services.taskExecutionsApi).toBe(false);
   });
 
+  it('updates request content through the Hub User endpoint with optimistic locking', async () => {
+    const { apiClient } = await import('./client');
+    const { deliveryRequestsApi } = await import('./services');
+    let captured: InternalAxiosRequestConfig | null = null;
+    apiClient.defaults.adapter = async (config): Promise<AxiosResponse> => {
+      captured = config;
+      return {
+        data: {
+          code: 0,
+          message: 'ok',
+          data: {
+            id: 'request-id',
+            organization_id: 'organization-id',
+            task_group_id: 'group-id',
+            title: 'Renamed',
+            description: 'Updated requirement',
+            status: 'planning',
+            current_version_id: 'version-id',
+            published_version_id: 'version-id',
+            lock_version: 4,
+            user_id: 'user-id',
+            created_at: '2026-10-23T00:00:00.000Z',
+            updated_at: '2026-10-23T00:00:00.000Z',
+          },
+        },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    };
+
+    await deliveryRequestsApi.updateContent('request-id', {
+      title: 'Renamed',
+      description: 'Updated requirement',
+      expected_lock_version: 3,
+    });
+
+    const request = captured as unknown as InternalAxiosRequestConfig;
+    expect(request.method).toBe('patch');
+    expect(request.url).toBe('/hub/api/v1/delivery-requests/request-id/content');
+    expect(JSON.parse(request.data as string)).toEqual({
+      title: 'Renamed',
+      description: 'Updated requirement',
+      expected_lock_version: 3,
+    });
+  });
+
   it('exposes the Hub User nickname, logout, lease and version write contracts', async () => {
     const { profileApi, authApi, deliveryWorkflowApi } = await import('./services');
 

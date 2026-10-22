@@ -6,6 +6,9 @@ import { defineConfig } from 'vite';
 const projectRoot = fileURLToPath(new URL('.', import.meta.url));
 
 export default defineConfig({
+  server: {
+    port: 16666,
+  },
   resolve: {
     alias: {
       src: resolve(projectRoot, 'src'),

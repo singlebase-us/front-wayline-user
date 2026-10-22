@@ -88,6 +88,18 @@ export interface DeliveryRequest {
   updated_at: string;
 }
 
+export interface OpenChangeSummary {
+  id: string;
+  status: 'waiting_review' | 'changes_requested';
+  user_confirmed: boolean;
+  admin_confirmed: boolean;
+  updated_at: string;
+}
+
+export interface DeliveryRequestListItem extends DeliveryRequest {
+  open_change: OpenChangeSummary | null;
+}
+
 export interface DeveloperProfile {
   id: string;
   name: string;

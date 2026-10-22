@@ -6,6 +6,7 @@ import type {
   DeliveryVersion,
   DeveloperProfile,
   HubUser,
+  OpenChangeSummary,
   Organization,
   ReviewDiff,
   TaskComment,
@@ -30,6 +31,7 @@ import type { DeliveryRequestEditLease, PageQuery } from '@/lib/api/types';
 import {
   mapDeliveryChange,
   mapDeliveryRequest,
+  mapDeliveryRequestListItem,
   mapDeliveryVersion,
   mapDeveloperProfile,
   mapHubUser,
@@ -42,7 +44,8 @@ import {
 } from '@/lib/api/mappers';
 import { ensureAuthenticated } from '@/lib/api/client';
 import { useAuthStore } from '@/stores/auth-store';
-import { reorderTaskGroups } from './workbench-helpers';
+import { moveRequestToGroup, reorderTaskGroups, rollbackRequestGroupMove, runKeyedSingleFlight, runSingleFlight, shouldResetRequestDetails } from './workbench-helpers';
+import { streamTaskGraphRuntime } from './request-detail-loader';
 
 interface SignUpInput {
   username: string;
@@ -52,6 +55,7 @@ interface SignUpInput {
 
 interface WorkbenchContextValue {
   ready: boolean;
+  organizationsLoaded: boolean;
   user: HubUser | null;
   organizations: Organization[];
   currentOrganization: Organization | null;
@@ -73,12 +77,13 @@ interface WorkbenchContextValue {
   createOrganization: (name: string) => Promise<void>;
   renameOrganization: (name: string) => Promise<void>;
   createRequest: (input: CreateRequestInput) => Promise<DeliveryRequest>;
+  updateRequestContent: (requestId: string, title: string, description: string, expectedLockVersion: number) => Promise<DeliveryRequest>;
   moveRequest: (requestId: string, groupId: string) => Promise<void>;
   createGroup: (name: string) => Promise<void>;
   renameGroup: (id: string, name: string) => Promise<void>;
   deleteGroup: (id: string) => Promise<void>;
   reorderGroups: (sourceId: string, targetId: string, position: 'before' | 'after') => void;
-  loadRequestDetails: (requestId: string, force?: boolean) => Promise<void>;
+  loadRequestDetails: (requestId: string) => Promise<void>;
   loadReview: (requestId: string, changeId: string) => Promise<void>;
   acquireGraphLease: (requestId: string) => Promise<DeliveryRequestEditLease>;
   renewGraphLease: (requestId: string, leaseToken: string) => Promise<DeliveryRequestEditLease>;
@@ -94,7 +99,15 @@ interface WorkbenchContextValue {
 
 const WorkbenchContext = createContext<WorkbenchContextValue | null>(null);
 const organizationStorageKey = 'wayline-user-current-organization';
-const emptyReviewDiff: ReviewDiff = { added: [], updated: [], removed: [] };
+const emptyReviewDiff: ReviewDiff = {
+  added: [],
+  updated: [],
+  removed: [],
+  graph: {
+    nodes: { added: [], removed: [], updated: [] },
+    edges: { added: [], removed: [], updated: [] },
+  },
+};
 
 async function collectPages<T>(fetchPage: (query: PageQuery) => Promise<{ items: T[]; next_cursor: string | null }>): Promise<T[]> {
   const items: T[] = [];
@@ -113,9 +126,35 @@ function upsertById<T extends { id: string }>(items: T[], item: T): T[] {
     : [item, ...items];
 }
 
+function openChangeSummary(change: DeliveryChange): OpenChangeSummary | null {
+  if (change.status !== 'waiting_review' && change.status !== 'changes_requested') return null;
+  return {
+    id: change.id,
+    status: change.status,
+    userConfirmed: change.userConfirmed,
+    adminConfirmed: change.adminConfirmed,
+    updatedAt: change.updatedAt,
+  };
+}
+
+function mergeRequestSnapshot(items: DeliveryRequest[], snapshot: DeliveryRequest): DeliveryRequest[] {
+  const existing = items.find((item) => item.id === snapshot.id);
+  return upsertById(items, {
+    ...snapshot,
+    openChange: snapshot.openChange ?? existing?.openChange ?? null,
+  });
+}
+
+function updateRequestOpenChange(items: DeliveryRequest[], change: DeliveryChange): DeliveryRequest[] {
+  return items.map((item) => item.id === change.requestId
+    ? { ...item, openChange: openChangeSummary(change) }
+    : item);
+}
+
 export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const initialIdentity = useAuthStore.getState().user;
   const [ready, setReady] = useState(false);
+  const [organizationsLoaded, setOrganizationsLoaded] = useState(false);
   const [user, setUser] = useState<HubUser | null>(() => initialIdentity ? mapHubUser(initialIdentity) : null);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [currentOrganizationId, setCurrentOrganizationId] = useState('');
@@ -128,9 +167,25 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [versions, setVersions] = useState<DeliveryVersion[]>([]);
   const [changes, setChanges] = useState<DeliveryChange[]>([]);
   const [reviewDiff, setReviewDiff] = useState<ReviewDiff>(emptyReviewDiff);
-  const loadedRequestIds = useRef(new Set<string>());
+  const resourceOrganizationId = useRef<string | null>(null);
+  const requestDetailRequests = useRef(new Map<string, Promise<void>>());
+  const detailResourceRequestId = useRef<string | null>(null);
+  const createOrganizationRequest = useRef<Promise<void> | null>(null);
+  const createDeliveryRequest = useRef<Promise<DeliveryRequest> | null>(null);
+  const updateRequestContentRequests = useRef(new Map<string, Promise<DeliveryRequest>>());
+  const createTaskGroupRequest = useRef<Promise<void> | null>(null);
 
   const currentOrganization = organizations.find((item) => item.id === currentOrganizationId) ?? null;
+
+  const resetRequestDetails = useCallback(() => {
+    setGraphs([]);
+    setExecutions([]);
+    setComments([]);
+    setVersions([]);
+    setChanges([]);
+    detailResourceRequestId.current = null;
+    requestDetailRequests.current.clear();
+  }, []);
 
   const loadOrganizations = useCallback(async () => {
     const result = (await collectPages((query) => organizationsApi.list(query))).map(mapOrganization);
@@ -143,34 +198,28 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loadOrganizationResources = useCallback(async (organizationId: string) => {
+    if (shouldResetRequestDetails(resourceOrganizationId.current, organizationId)) {
+      resourceOrganizationId.current = organizationId;
+      resetRequestDetails();
+    }
     const [groupResult, requestResult] = await Promise.all([
       taskGroupsApi.list(organizationId),
       collectPages((query) => deliveryRequestsApi.list(organizationId, query)),
     ]);
-    const workspaceResults = await Promise.allSettled(
-      requestResult.map((request) => deliveryWorkflowApi.workspace(request.id)),
-    );
-    const workspaces = workspaceResults.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
-    const workspaceVersions = workspaces
-      .flatMap((workspace) => [workspace.current, workspace.published])
-      .filter((version, index, items) => items.findIndex((item) => item.id === version.id) === index)
-      .map(mapDeliveryVersion);
+    if (resourceOrganizationId.current !== organizationId) return;
     setGroups(groupResult.map(mapTaskGroup));
-    setRequests(requestResult.map(mapDeliveryRequest));
-    setGraphs([]);
-    setExecutions([]);
-    setComments([]);
-    setVersions(workspaceVersions);
-    setChanges(workspaces.flatMap((workspace) => workspace.change ? [mapDeliveryChange(workspace.change)] : []));
-    loadedRequestIds.current.clear();
-  }, []);
+    setRequests(requestResult.map(mapDeliveryRequestListItem));
+  }, [resetRequestDetails]);
 
   useEffect(() => {
     let active = true;
     const bootstrap = async () => {
       const auth = useAuthStore.getState();
       if (!auth.accessToken && !auth.refreshToken) {
-        if (active) setReady(true);
+        if (active) {
+          setOrganizationsLoaded(true);
+          setReady(true);
+        }
         return;
       }
       try {
@@ -184,7 +233,10 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         useAuthStore.getState().clear();
         if (active) setUser(null);
       } finally {
-        if (active) setReady(true);
+        if (active) {
+          setOrganizationsLoaded(true);
+          setReady(true);
+        }
       }
     };
     void bootstrap();
@@ -196,67 +248,110 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     void loadOrganizationResources(currentOrganizationId);
   }, [currentOrganizationId, loadOrganizationResources, ready, user]);
 
-  const loadRequestDetails = useCallback(async (requestId: string, force = false) => {
-    if (!force && loadedRequestIds.current.has(requestId)) return;
-    const [request, graph, execution, workspace, versionPage, changePage] = await Promise.all([
-      deliveryRequestsApi.get(requestId),
-      taskGraphsApi.get(requestId),
-      taskExecutionsApi.get(requestId),
-      deliveryWorkflowApi.workspace(requestId),
-      collectPages((query) => deliveryWorkflowApi.listVersions(requestId, query)),
-      collectPages((query) => deliveryWorkflowApi.listChanges(requestId, query)),
-    ]);
+  const loadRequestDetails = useCallback((requestId: string): Promise<void> => {
+    if (detailResourceRequestId.current !== requestId) {
+      setExecutions([]);
+      setDevelopers([]);
+      setComments([]);
+    }
+    detailResourceRequestId.current = requestId;
+    return runKeyedSingleFlight(requestDetailRequests.current, requestId, async () => {
+      const runtime = streamTaskGraphRuntime({
+        graph: taskGraphsApi.get(requestId).then(mapTaskGraph),
+        executions: taskExecutionsApi.get(requestId).then(mapTaskExecutions),
+        onGraph: (mapped) => {
+          setGraphs((items) => items.some((item) => item.requestId === mapped.requestId)
+            ? items.map((item) => item.requestId === mapped.requestId ? mapped : item)
+            : [mapped, ...items]);
+        },
+        onExecutions: (mapped) => {
+          if (detailResourceRequestId.current === requestId) setExecutions(mapped);
+        },
+        loadSupplementary: async ({ graph, executions: mappedExecutions }) => {
+          const assigneeIds = [...new Set(mappedExecutions.flatMap((item) => item.assigneeIds))];
+          const assigneeDevelopersPromise = assigneeIds.length
+            ? developersApi.batchGet(assigneeIds).then((items) => {
+                const mapped = items.map(mapDeveloperProfile);
+                if (detailResourceRequestId.current === requestId) setDevelopers(mapped);
+                return mapped;
+              })
+            : Promise.resolve([]);
+          const commentPagesPromise = Promise.all(
+            graph.nodes.map(async (node) => ({
+              nodeRef: node.ref,
+              page: await collectPages((query) => taskCommentsApi.list(requestId, node.ref, query)),
+            })),
+          );
+          const [assigneeDevelopers, commentPages] = await Promise.all([
+            assigneeDevelopersPromise,
+            commentPagesPromise,
+          ]);
 
-    const mappedGraph = mapTaskGraph(graph);
-    const mappedExecutions = mapTaskExecutions(execution);
-    const commentPages = await Promise.all(
-      mappedGraph.nodes.map(async (node) => ({
-        nodeRef: node.ref,
-        page: await collectPages((query) => taskCommentsApi.list(requestId, node.ref, query)),
-      })),
-    );
-    const rawComments = commentPages.flatMap(({ page }) => page);
-    const developerIds = [...new Set([
-      ...mappedExecutions.flatMap((item) => item.assigneeIds),
-      ...rawComments.map((comment) => comment.developer_profile_id),
-    ])];
-    const developerResult = developerIds.length ? await developersApi.batchGet(developerIds) : [];
-    const mappedDevelopers = developerResult.map(mapDeveloperProfile);
+          const rawComments = commentPages.flatMap(({ page }) => page);
+          const knownDeveloperIds = new Set(assigneeDevelopers.map((item) => item.id));
+          const commenterIds = [...new Set(rawComments
+            .map((comment) => comment.developer_profile_id)
+            .filter((id) => !knownDeveloperIds.has(id)))];
+          const commenterDevelopers = commenterIds.length
+            ? (await developersApi.batchGet(commenterIds)).map(mapDeveloperProfile)
+            : [];
+          const mappedDevelopers = [...assigneeDevelopers, ...commenterDevelopers];
+          if (detailResourceRequestId.current !== requestId) return;
+          setDevelopers(mappedDevelopers);
+          setComments(mapTaskComments(rawComments, requestId, mappedDevelopers));
+        },
+      });
+      void runtime.supplementary.catch(() => undefined);
+      const [requestDocument, , workspace, versionPage, changePage] = await Promise.all([
+        deliveryRequestsApi.get(requestId),
+        runtime.core,
+        deliveryWorkflowApi.workspace(requestId),
+        collectPages((query) => deliveryWorkflowApi.listVersions(requestId, query)),
+        collectPages((query) => deliveryWorkflowApi.listChanges(requestId, query)),
+      ]);
 
-    const mappedVersions = [...versionPage, workspace.current, workspace.published]
-      .filter((item, index, all) => all.findIndex((candidate) => candidate.id === item.id) === index)
-      .map(mapDeliveryVersion);
-    const mappedChanges = changePage.map(mapDeliveryChange);
-    setRequests((items) => upsertById(items, mapDeliveryRequest(request)));
-    setGraphs((items) => items.some((item) => item.requestId === mappedGraph.requestId)
-      ? items.map((item) => item.requestId === mappedGraph.requestId ? mappedGraph : item)
-      : [mappedGraph, ...items]);
-    setExecutions(mappedExecutions);
-    setDevelopers(mappedDevelopers);
-    setComments(mapTaskComments(rawComments, requestId, mappedDevelopers));
-    setVersions((items) => [
-      ...items.filter((item) => item.requestId !== requestId),
-      ...mappedVersions,
-    ]);
-    setChanges((items) => [
-      ...items.filter((item) => item.requestId !== requestId),
-      ...mappedChanges,
-    ]);
-    loadedRequestIds.current.add(requestId);
+      const mappedVersions = [...versionPage, workspace.current, workspace.published]
+        .filter((item, index, all) => all.findIndex((candidate) => candidate.id === item.id) === index)
+        .map(mapDeliveryVersion);
+      const mappedChanges = changePage.map(mapDeliveryChange);
+      const workspaceChange = workspace.change ? mapDeliveryChange(workspace.change) : null;
+      setRequests((items) => upsertById(items, {
+        ...mapDeliveryRequest(requestDocument),
+        openChange: workspaceChange ? openChangeSummary(workspaceChange) : null,
+      }));
+      setVersions((items) => [
+        ...items.filter((item) => item.requestId !== requestId),
+        ...mappedVersions,
+      ]);
+      setChanges((items) => [
+        ...items.filter((item) => item.requestId !== requestId),
+        ...mappedChanges,
+      ]);
+    });
   }, []);
 
   const signInWithGitHub = useCallback(async (code: string, codeVerifier: string) => {
     const session = await authApi.loginWithGitHub({ code, code_verifier: codeVerifier });
+    setOrganizationsLoaded(false);
     useAuthStore.getState().setSession(session);
-    setUser(mapHubUser(session.user));
-    await loadOrganizations();
+    try {
+      await loadOrganizations();
+      setUser(mapHubUser(session.user));
+    } finally {
+      setOrganizationsLoaded(true);
+    }
   }, [loadOrganizations]);
 
   const signInWithGoogle = useCallback(async (credential: string) => {
     const session = await authApi.loginWithGoogle(credential);
+    setOrganizationsLoaded(false);
     useAuthStore.getState().setSession(session);
-    setUser(mapHubUser(session.user));
-    await loadOrganizations();
+    try {
+      await loadOrganizations();
+      setUser(mapHubUser(session.user));
+    } finally {
+      setOrganizationsLoaded(true);
+    }
   }, [loadOrganizations]);
 
   const loadReview = useCallback(async (requestId: string, changeId: string) => {
@@ -272,6 +367,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<WorkbenchContextValue>(() => ({
     ready,
+    organizationsLoaded,
     user,
     organizations,
     currentOrganization,
@@ -286,9 +382,14 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     reviewDiff,
     async signIn(email, password) {
       const session = await authApi.login({ email, password });
+      setOrganizationsLoaded(false);
       useAuthStore.getState().setSession(session);
-      setUser(mapHubUser(session.user));
-      await loadOrganizations();
+      try {
+        await loadOrganizations();
+        setUser(mapHubUser(session.user));
+      } finally {
+        setOrganizationsLoaded(true);
+      }
     },
     signInWithGoogle,
     signInWithGitHub,
@@ -298,6 +399,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setUser(mapHubUser(session.user));
       setOrganizations([]);
       setCurrentOrganizationId('');
+      resourceOrganizationId.current = null;
+      resetRequestDetails();
+      setOrganizationsLoaded(true);
     },
     async signOut() {
       const refreshToken = useAuthStore.getState().refreshToken;
@@ -308,8 +412,11 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         setUser(null);
         setOrganizations([]);
         setCurrentOrganizationId('');
+        setOrganizationsLoaded(true);
         setGroups([]);
         setRequests([]);
+        resourceOrganizationId.current = null;
+        resetRequestDetails();
       }
     },
     selectOrganization(id) {
@@ -318,10 +425,12 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setCurrentOrganizationId(id);
     },
     async createOrganization(name) {
-      const created = mapOrganization(await organizationsApi.create(name.trim()));
-      setOrganizations((items) => [...items, created]);
-      localStorage.setItem(organizationStorageKey, created.id);
-      setCurrentOrganizationId(created.id);
+      return runSingleFlight(createOrganizationRequest, async () => {
+        const created = mapOrganization(await organizationsApi.create(name.trim()));
+        setOrganizations((items) => [...items, created]);
+        localStorage.setItem(organizationStorageKey, created.id);
+        setCurrentOrganizationId(created.id);
+      });
     },
     async renameOrganization(name) {
       if (!currentOrganization) return;
@@ -330,22 +439,45 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     },
     async createRequest(input) {
       if (!currentOrganization) throw new Error('organizationRequired');
-      const created = mapDeliveryRequest(await deliveryRequestsApi.create(currentOrganization.id, {
-        task_group_id: input.taskGroupId,
-        title: input.title,
-        description: input.description,
-      }));
-      setRequests((items) => [created, ...items]);
-      return created;
+      return runSingleFlight(createDeliveryRequest, async () => {
+        const created = mapDeliveryRequest(await deliveryRequestsApi.create(currentOrganization.id, {
+          task_group_id: input.taskGroupId,
+          title: input.title,
+          description: input.description,
+        }));
+        setRequests((items) => [created, ...items]);
+        return created;
+      });
+    },
+    async updateRequestContent(requestId, title, description, expectedLockVersion) {
+      return runKeyedSingleFlight(updateRequestContentRequests.current, requestId, async () => {
+        const updated = mapDeliveryRequest(await deliveryRequestsApi.updateContent(requestId, {
+          title: title.trim(),
+          description,
+          expected_lock_version: expectedLockVersion,
+        }));
+        setRequests((items) => mergeRequestSnapshot(items, updated));
+        return updated;
+      });
     },
     async moveRequest(requestId, groupId) {
-      const updated = mapDeliveryRequest(await deliveryRequestsApi.moveToGroup(requestId, groupId));
-      setRequests((items) => items.map((item) => item.id === requestId ? updated : item));
+      const previous = requests.find((item) => item.id === requestId);
+      if (!previous || previous.taskGroupId === groupId) return;
+      setRequests((items) => moveRequestToGroup(items, requestId, groupId));
+      try {
+        const updated = mapDeliveryRequest(await deliveryRequestsApi.moveToGroup(requestId, groupId));
+        setRequests((items) => mergeRequestSnapshot(items, updated));
+      } catch (error) {
+        setRequests((items) => rollbackRequestGroupMove(items, previous, groupId));
+        throw error;
+      }
     },
     async createGroup(name) {
       if (!currentOrganization) return;
-      const created = mapTaskGroup(await taskGroupsApi.create(currentOrganization.id, name));
-      setGroups((items) => [...items, created]);
+      return runSingleFlight(createTaskGroupRequest, async () => {
+        const created = mapTaskGroup(await taskGroupsApi.create(currentOrganization.id, name));
+        setGroups((items) => [...items, created]);
+      });
     },
     async renameGroup(id, name) {
       const updated = mapTaskGroup(await taskGroupsApi.rename(id, name));
@@ -374,7 +506,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       }));
       setVersions((items) => upsertById(items, saved));
       const request = mapDeliveryRequest(await deliveryRequestsApi.get(requestId));
-      setRequests((items) => upsertById(items, request));
+      setRequests((items) => mergeRequestSnapshot(items, request));
       return saved;
     },
     async submitGraphVersion(requestId, versionId) {
@@ -393,6 +525,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         expected_published_version_id: request.publishedVersionId,
       }));
       setChanges((items) => [created, ...items.filter((item) => item.id !== existing?.id)]);
+      setRequests((items) => updateRequestOpenChange(items, created));
       return created;
     },
     async restoreGraphVersion(requestId, versionId, leaseToken) {
@@ -412,7 +545,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       }
       setVersions((items) => upsertById(items, restored));
       const updatedRequest = mapDeliveryRequest(await deliveryRequestsApi.get(requestId));
-      setRequests((items) => upsertById(items, updatedRequest));
+      setRequests((items) => mergeRequestSnapshot(items, updatedRequest));
       return restored;
     },
     async confirmChange(id) {
@@ -424,7 +557,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         candidate_version_id: change.candidateVersionId,
       }));
       setChanges((items) => upsertById(items, updated));
-      if (updated.status === 'applied') await loadRequestDetails(updated.requestId, true);
+      setRequests((items) => updateRequestOpenChange(items, updated));
+      if (updated.status === 'applied') await loadRequestDetails(updated.requestId);
     },
     async requestChanges(id, feedback) {
       const change = changes.find((item) => item.id === id);
@@ -435,6 +569,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         feedback,
       }));
       setChanges((items) => upsertById(items, updated));
+      setRequests((items) => updateRequestOpenChange(items, updated));
     },
     async withdrawChange(id) {
       const change = changes.find((item) => item.id === id);
@@ -444,6 +579,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         expected_lock_version: change.lockVersion,
       }));
       setChanges((items) => upsertById(items, updated));
+      setRequests((items) => updateRequestOpenChange(items, updated));
     },
     async updateProfile(displayName, contactInfo, avatarFile) {
       let identity = await profileApi.updateNickname(displayName.trim());
@@ -472,10 +608,12 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     loadRequestDetails,
     loadReview,
     organizations,
+    organizationsLoaded,
     ready,
     releaseGraphLease,
     requests,
     reviewDiff,
+    resetRequestDetails,
     signInWithGoogle,
     signInWithGitHub,
     user,

@@ -1,5 +1,63 @@
 import type { DeliveryRequest, DeliveryStatus, TaskGroup } from '@/domain/workbench';
 
+export interface SingleFlightRef<T> {
+  current: Promise<T> | null;
+}
+
+interface SingleFlightLifecycle {
+  onStart?: () => void;
+  onFinish?: () => void;
+}
+
+export function runSingleFlight<T>(
+  activeRequest: SingleFlightRef<T>,
+  operation: () => Promise<T>,
+  lifecycle: SingleFlightLifecycle = {},
+): Promise<T> {
+  if (activeRequest.current) return activeRequest.current;
+
+  lifecycle.onStart?.();
+  let request: Promise<T>;
+  try {
+    request = operation();
+  } catch (error) {
+    lifecycle.onFinish?.();
+    throw error;
+  }
+  activeRequest.current = request;
+  const clear = () => {
+    if (activeRequest.current !== request) return;
+    activeRequest.current = null;
+    lifecycle.onFinish?.();
+  };
+  void request.then(clear, clear);
+  return request;
+}
+
+export function runKeyedSingleFlight<Key, Value>(
+  activeRequests: Map<Key, Promise<Value>>,
+  key: Key,
+  operation: () => Promise<Value>,
+): Promise<Value> {
+  const activeRequest = activeRequests.get(key);
+  if (activeRequest) return activeRequest;
+
+  const request = operation();
+  activeRequests.set(key, request);
+  const clear = () => {
+    if (activeRequests.get(key) === request) activeRequests.delete(key);
+  };
+  void request.then(clear, clear);
+  return request;
+}
+
+export function shouldResetRequestDetails(
+  loadedOrganizationId: string | null,
+  requestedOrganizationId: string,
+): boolean {
+  return loadedOrganizationId !== requestedOrganizationId;
+}
+
 export function filterRequests(
   requests: DeliveryRequest[],
   organizationId: string,
@@ -33,4 +91,24 @@ export function reorderTaskGroups(
 
   let scopedIndex = 0;
   return groups.map((item) => item.organizationId === organizationId ? reordered[scopedIndex++] ?? item : item);
+}
+
+export function moveRequestToGroup(
+  requests: DeliveryRequest[],
+  requestId: string,
+  groupId: string,
+): DeliveryRequest[] {
+  return requests.map((request) => request.id === requestId
+    ? { ...request, taskGroupId: groupId }
+    : request);
+}
+
+export function rollbackRequestGroupMove(
+  requests: DeliveryRequest[],
+  previous: DeliveryRequest,
+  optimisticGroupId: string,
+): DeliveryRequest[] {
+  return requests.map((request) => request.id === previous.id && request.taskGroupId === optimisticGroupId
+    ? previous
+    : request);
 }
