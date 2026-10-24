@@ -58,6 +58,13 @@ export function shouldResetRequestDetails(
   return loadedOrganizationId !== requestedOrganizationId;
 }
 
+/** 邀请链接只能由前端 origin 拼出：hub 不知道部署地址，后端只返回一次性 token。 */
+export function buildInviteUrl(origin: string, token: string): string {
+  const url = new URL('/invite', origin);
+  url.searchParams.set('token', token);
+  return url.toString();
+}
+
 export function filterRequests(
   requests: DeliveryRequest[],
   organizationId: string,

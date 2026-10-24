@@ -10,7 +10,7 @@ import { useWorkbench } from '@/context/workbench-context';
 import { startGitHubOAuth } from '@/lib/oauth';
 import { requestGoogleCredential } from '@/lib/google-oauth';
 import { userFacingError } from '@/lib/api/user-facing-error';
-import { returnToFromSearch } from '@/lib/auth-return';
+import { returnToFromSearch, signUpPath } from '@/lib/auth-return';
 
 export default function SignInPage() {
   const { t } = useTranslation();
@@ -66,7 +66,7 @@ export default function SignInPage() {
         <Button variant="outline" size="lg" disabled={submitting} onClick={googleLogin}><span className="wl-google-g">G</span>Google</Button>
         <Button variant="outline" size="lg" disabled={submitting} onClick={githubLogin}><GitBranch />GitHub</Button>
       </div>
-      <p className="wl-auth-switch">{t('signIn.firstTime')} <Link to={returnTo === '/' ? '/sign-up' : `/sign-up?return_to=${encodeURIComponent(returnTo)}`}>{t('signIn.createAccount')}</Link></p>
+      <p className="wl-auth-switch">{t('signIn.firstTime')} <Link to={signUpPath(returnTo)}>{t('signIn.createAccount')}</Link></p>
     </div>
   );
 }

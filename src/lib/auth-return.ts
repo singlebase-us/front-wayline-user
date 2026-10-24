@@ -24,3 +24,10 @@ export function signInPath(returnTo: string): string {
     ? '/sign-in'
     : `/sign-in?return_to=${encodeURIComponent(safePath)}`;
 }
+
+export function signUpPath(returnTo: string): string {
+  const safePath = safeReturnTo(returnTo);
+  return safePath === defaultReturnTo
+    ? '/sign-up'
+    : `/sign-up?return_to=${encodeURIComponent(safePath)}`;
+}

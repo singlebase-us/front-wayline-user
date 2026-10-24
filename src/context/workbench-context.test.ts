@@ -1,6 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
-import { filterRequests, moveRequestToGroup, reorderTaskGroups, rollbackRequestGroupMove, runKeyedSingleFlight, runSingleFlight, shouldResetRequestDetails } from './workbench-helpers';
+import { buildInviteUrl, filterRequests, moveRequestToGroup, reorderTaskGroups, rollbackRequestGroupMove, runKeyedSingleFlight, runSingleFlight, shouldResetRequestDetails } from './workbench-helpers';
 import { mockGroups, mockRequests } from '@/mock/workbench-data';
+
+describe('buildInviteUrl', () => {
+  it('builds the landing link from the browser origin and the one-time token', () => {
+    expect(buildInviteUrl('https://wayline.app', '0123456789abcdef0123456789abcdef'))
+      .toBe('https://wayline.app/invite?token=0123456789abcdef0123456789abcdef');
+  });
+
+  it('keeps a local dev origin with its port instead of trusting a server-provided URL', () => {
+    expect(buildInviteUrl('http://localhost:5173', 'a'.repeat(32)))
+      .toBe(`http://localhost:5173/invite?token=${'a'.repeat(32)}`);
+  });
+});
 
 describe('filterRequests', () => {
   it('scopes by organization before applying status and group filters', () => {

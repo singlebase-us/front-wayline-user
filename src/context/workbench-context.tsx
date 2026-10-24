@@ -6,8 +6,11 @@ import type {
   DeliveryVersion,
   DeveloperProfile,
   HubUser,
+  InvitationPreview,
   OpenChangeSummary,
   Organization,
+  OrganizationInvitation,
+  OrganizationMember,
   ReviewDiff,
   TaskComment,
   TaskExecution,
@@ -20,6 +23,9 @@ import {
   deliveryRequestsApi,
   deliveryWorkflowApi,
   developersApi,
+  invitationsApi,
+  organizationInvitationsApi,
+  organizationMembersApi,
   organizationsApi,
   profileApi,
   taskCommentsApi,
@@ -35,7 +41,10 @@ import {
   mapDeliveryVersion,
   mapDeveloperProfile,
   mapHubUser,
+  mapInvitationPreview,
   mapOrganization,
+  mapOrganizationInvitation,
+  mapOrganizationMember,
   mapReviewDiff,
   mapTaskExecutions,
   mapTaskGraph,
@@ -44,13 +53,19 @@ import {
 } from '@/lib/api/mappers';
 import { ensureAuthenticated } from '@/lib/api/client';
 import { useAuthStore } from '@/stores/auth-store';
-import { moveRequestToGroup, reorderTaskGroups, rollbackRequestGroupMove, runKeyedSingleFlight, runSingleFlight, shouldResetRequestDetails } from './workbench-helpers';
+import { buildInviteUrl, moveRequestToGroup, reorderTaskGroups, rollbackRequestGroupMove, runKeyedSingleFlight, runSingleFlight, shouldResetRequestDetails } from './workbench-helpers';
 import { streamTaskGraphRuntime } from './request-detail-loader';
 
 interface SignUpInput {
   username: string;
   email: string;
   password: string;
+}
+
+/** 邀请链接只在创建/重发的这一次调用里存在于内存，不写入任何 state 或存储。 */
+export interface InvitationGrant {
+  invitation: OrganizationInvitation;
+  inviteUrl: string;
 }
 
 interface WorkbenchContextValue {
@@ -60,6 +75,10 @@ interface WorkbenchContextValue {
   organizations: Organization[];
   currentOrganization: Organization | null;
   groups: TaskGroup[];
+  members: OrganizationMember[];
+  invitations: OrganizationInvitation[];
+  membersLoaded: boolean;
+  invitationsLoaded: boolean;
   requests: DeliveryRequest[];
   developers: DeveloperProfile[];
   graphs: TaskGraph[];
@@ -76,6 +95,12 @@ interface WorkbenchContextValue {
   selectOrganization: (id: string) => void;
   createOrganization: (name: string) => Promise<void>;
   renameOrganization: (name: string) => Promise<void>;
+  loadOrganizationAccess: () => Promise<void>;
+  inviteMember: (email: string) => Promise<InvitationGrant>;
+  resendInvitation: (id: string) => Promise<InvitationGrant>;
+  revokeInvitation: (id: string) => Promise<void>;
+  previewInvitation: (token: string) => Promise<InvitationPreview>;
+  acceptInvitation: (token: string) => Promise<{ organizationId: string; organizationName: string }>;
   createRequest: (input: CreateRequestInput) => Promise<DeliveryRequest>;
   updateRequestContent: (requestId: string, title: string, description: string, expectedLockVersion: number) => Promise<DeliveryRequest>;
   moveRequest: (requestId: string, groupId: string) => Promise<void>;
@@ -84,6 +109,7 @@ interface WorkbenchContextValue {
   deleteGroup: (id: string) => Promise<void>;
   reorderGroups: (sourceId: string, targetId: string, position: 'before' | 'after') => void;
   loadRequestDetails: (requestId: string) => Promise<void>;
+  loadVersion: (requestId: string, versionId: string) => Promise<DeliveryVersion | null>;
   loadReview: (requestId: string, changeId: string) => Promise<void>;
   acquireGraphLease: (requestId: string) => Promise<DeliveryRequestEditLease>;
   renewGraphLease: (requestId: string, leaseToken: string) => Promise<DeliveryRequestEditLease>;
@@ -159,6 +185,10 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [currentOrganizationId, setCurrentOrganizationId] = useState('');
   const [groups, setGroups] = useState<TaskGroup[]>([]);
+  const [members, setMembers] = useState<OrganizationMember[]>([]);
+  const [invitations, setInvitations] = useState<OrganizationInvitation[]>([]);
+  const [membersLoaded, setMembersLoaded] = useState(false);
+  const [invitationsLoaded, setInvitationsLoaded] = useState(false);
   const [requests, setRequests] = useState<DeliveryRequest[]>([]);
   const [developers, setDevelopers] = useState<DeveloperProfile[]>([]);
   const [graphs, setGraphs] = useState<TaskGraph[]>([]);
@@ -169,11 +199,18 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [reviewDiff, setReviewDiff] = useState<ReviewDiff>(emptyReviewDiff);
   const resourceOrganizationId = useRef<string | null>(null);
   const requestDetailRequests = useRef(new Map<string, Promise<void>>());
+  const versionRequests = useRef(new Map<string, Promise<DeliveryVersion>>());
+  const versionCache = useRef(new Map<string, DeliveryVersion>());
   const detailResourceRequestId = useRef<string | null>(null);
   const createOrganizationRequest = useRef<Promise<void> | null>(null);
   const createDeliveryRequest = useRef<Promise<DeliveryRequest> | null>(null);
   const updateRequestContentRequests = useRef(new Map<string, Promise<DeliveryRequest>>());
   const createTaskGroupRequest = useRef<Promise<void> | null>(null);
+  const accessOrganizationId = useRef<string | null>(null);
+  const organizationAccessRequests = useRef(new Map<string, Promise<void>>());
+  const invitationCreateRequests = useRef(new Map<string, Promise<InvitationGrant>>());
+  const invitationResendRequests = useRef(new Map<string, Promise<InvitationGrant>>());
+  const invitationRevokeRequests = useRef(new Map<string, Promise<void>>());
 
   const currentOrganization = organizations.find((item) => item.id === currentOrganizationId) ?? null;
 
@@ -187,7 +224,17 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     requestDetailRequests.current.clear();
   }, []);
 
+  const resetOrganizationAccess = useCallback(() => {
+    setMembers([]);
+    setInvitations([]);
+    setMembersLoaded(false);
+    setInvitationsLoaded(false);
+    accessOrganizationId.current = null;
+    organizationAccessRequests.current.clear();
+  }, []);
+
   const loadOrganizations = useCallback(async () => {
+    resetOrganizationAccess();
     const result = (await collectPages((query) => organizationsApi.list(query))).map(mapOrganization);
     setOrganizations(result);
     const storedId = localStorage.getItem(organizationStorageKey);
@@ -195,7 +242,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setCurrentOrganizationId(nextId);
     if (nextId) localStorage.setItem(organizationStorageKey, nextId);
     return result;
-  }, []);
+  }, [resetOrganizationAccess]);
 
   const loadOrganizationResources = useCallback(async (organizationId: string) => {
     if (shouldResetRequestDetails(resourceOrganizationId.current, organizationId)) {
@@ -210,6 +257,24 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setGroups(groupResult.map(mapTaskGroup));
     setRequests(requestResult.map(mapDeliveryRequestListItem));
   }, [resetRequestDetails]);
+
+  /** 成员与邀请只在组织设置页需要，因此不进 loadOrganizationResources，避免每次切组织多打两次请求。 */
+  const loadOrganizationAccess = useCallback(async () => {
+    const organizationId = currentOrganizationId;
+    if (!organizationId) return;
+    await runKeyedSingleFlight(organizationAccessRequests.current, organizationId, async () => {
+      accessOrganizationId.current = organizationId;
+      const [memberPage, invitationPage] = await Promise.all([
+        collectPages((query) => organizationMembersApi.list(organizationId, query)),
+        collectPages((query) => organizationInvitationsApi.list(organizationId, query)),
+      ]);
+      if (accessOrganizationId.current !== organizationId) return;
+      setMembers(memberPage.map(mapOrganizationMember));
+      setInvitations(invitationPage.map(mapOrganizationInvitation));
+      setMembersLoaded(true);
+      setInvitationsLoaded(true);
+    });
+  }, [currentOrganizationId]);
 
   useEffect(() => {
     let active = true;
@@ -330,6 +395,18 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const loadVersion = useCallback(async (requestId: string, versionId: string): Promise<DeliveryVersion | null> => {
+    if (versions.some((item) => item.id === versionId)) return versions.find((item) => item.id === versionId) ?? null;
+    const cached = versionCache.current.get(versionId);
+    if (cached) return cached;
+    return runKeyedSingleFlight(versionRequests.current, versionId, async () => {
+      const mapped = mapDeliveryVersion(await deliveryWorkflowApi.getVersion(requestId, versionId));
+      versionCache.current.set(versionId, mapped);
+      setVersions((items) => (items.some((item) => item.id === mapped.id) ? items : [...items, mapped]));
+      return mapped;
+    });
+  }, [versions]);
+
   const signInWithGitHub = useCallback(async (code: string, codeVerifier: string) => {
     const session = await authApi.loginWithGitHub({ code, code_verifier: codeVerifier });
     setOrganizationsLoaded(false);
@@ -365,6 +442,55 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     await deliveryWorkflowApi.releaseLease(requestId, leaseToken);
   }, []);
 
+  const inviteMember = useCallback(async (email: string): Promise<InvitationGrant> => {
+    if (!currentOrganization) throw new Error('organizationRequired');
+    const organizationId = currentOrganization.id;
+    return runKeyedSingleFlight(invitationCreateRequests.current, `${organizationId}:${email.trim()}`, async () => {
+      const created = await organizationInvitationsApi.create(organizationId, email.trim());
+      const invitation = mapOrganizationInvitation(created);
+      setInvitations((items) => upsertById(items, invitation));
+      return { invitation, inviteUrl: buildInviteUrl(window.location.origin, created.invite_token) };
+    });
+  }, [currentOrganization]);
+
+  const resendInvitation = useCallback(async (id: string): Promise<InvitationGrant> => {
+    if (!currentOrganization) throw new Error('organizationRequired');
+    return runKeyedSingleFlight(invitationResendRequests.current, id, async () => {
+      const created = await organizationInvitationsApi.resend(currentOrganization.id, id);
+      const invitation = mapOrganizationInvitation(created);
+      setInvitations((items) => upsertById(items, invitation));
+      return { invitation, inviteUrl: buildInviteUrl(window.location.origin, created.invite_token) };
+    });
+  }, [currentOrganization]);
+
+  const revokeInvitation = useCallback(async (id: string): Promise<void> => {
+    if (!currentOrganization) return;
+    await runKeyedSingleFlight(invitationRevokeRequests.current, id, async () => {
+      const revoked = await organizationInvitationsApi.revoke(currentOrganization.id, id);
+      setInvitations((items) => items.map((item) => (
+        item.id === revoked.id ? { ...item, status: revoked.status } : item
+      )));
+    });
+  }, [currentOrganization]);
+
+  const previewInvitation = useCallback(async (token: string): Promise<InvitationPreview> => {
+    return mapInvitationPreview(await invitationsApi.preview(token));
+  }, []);
+
+  const acceptInvitation = useCallback(async (token: string) => {
+    const accepted = await invitationsApi.accept(token);
+    // 新成员必须先出现在 organizations 里，否则 WorkspaceRoute 会把他踢回 /onboarding。
+    const result = (await collectPages((query) => organizationsApi.list(query))).map(mapOrganization);
+    setOrganizations(result);
+    resetOrganizationAccess();
+    setCurrentOrganizationId(accepted.organization_id);
+    localStorage.setItem(organizationStorageKey, accepted.organization_id);
+    return {
+      organizationId: accepted.organization_id,
+      organizationName: accepted.organization_name,
+    };
+  }, [resetOrganizationAccess]);
+
   const value = useMemo<WorkbenchContextValue>(() => ({
     ready,
     organizationsLoaded,
@@ -372,6 +498,10 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     organizations,
     currentOrganization,
     groups,
+    members,
+    invitations,
+    membersLoaded,
+    invitationsLoaded,
     requests,
     developers,
     graphs,
@@ -400,6 +530,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setOrganizations([]);
       setCurrentOrganizationId('');
       resourceOrganizationId.current = null;
+      resetOrganizationAccess();
       resetRequestDetails();
       setOrganizationsLoaded(true);
     },
@@ -416,14 +547,22 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         setGroups([]);
         setRequests([]);
         resourceOrganizationId.current = null;
+        resetOrganizationAccess();
         resetRequestDetails();
       }
     },
     selectOrganization(id) {
       if (!organizations.some((item) => item.id === id)) return;
       localStorage.setItem(organizationStorageKey, id);
+      resetOrganizationAccess();
       setCurrentOrganizationId(id);
     },
+    loadOrganizationAccess,
+    inviteMember,
+    resendInvitation,
+    revokeInvitation,
+    previewInvitation,
+    acceptInvitation,
     async createOrganization(name) {
       return runSingleFlight(createOrganizationRequest, async () => {
         const created = mapOrganization(await organizationsApi.create(name.trim()));
@@ -492,6 +631,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setGroups((items) => reorderTaskGroups(items, currentOrganization.id, sourceId, targetId, position));
     },
     loadRequestDetails,
+    loadVersion,
     loadReview,
     acquireGraphLease: deliveryWorkflowApi.acquireLease,
     renewGraphLease: deliveryWorkflowApi.renewLease,
@@ -596,6 +736,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       }
     },
   }), [
+    acceptInvitation,
     changes,
     comments,
     currentOrganization,
@@ -603,17 +744,28 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     executions,
     graphs,
     groups,
+    invitations,
+    invitationsLoaded,
+    inviteMember,
+    loadOrganizationAccess,
     loadOrganizationResources,
     loadOrganizations,
     loadRequestDetails,
+    loadVersion,
     loadReview,
+    members,
+    membersLoaded,
     organizations,
     organizationsLoaded,
+    previewInvitation,
     ready,
     releaseGraphLease,
+    resendInvitation,
+    resetOrganizationAccess,
     requests,
     reviewDiff,
     resetRequestDetails,
+    revokeInvitation,
     signInWithGoogle,
     signInWithGitHub,
     user,

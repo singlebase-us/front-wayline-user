@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { returnToFromSearch, safeReturnTo, signInPath } from './auth-return';
+import { returnToFromSearch, safeReturnTo, signInPath, signUpPath } from './auth-return';
 
 describe('authentication return paths', () => {
   it('keeps local paths including a device authorization code', () => {
@@ -14,5 +14,14 @@ describe('authentication return paths', () => {
     expect(safeReturnTo('//example.com')).toBe('/');
     expect(safeReturnTo('/\\example.com')).toBe('/');
     expect(signInPath('https://example.com')).toBe('/sign-in');
+  });
+
+  it('carries an invitation token through sign-in and sign-up', () => {
+    const path = '/invite?token=0123456789abcdef0123456789abcdef';
+    expect(safeReturnTo(path)).toBe(path);
+    expect(returnToFromSearch(`?return_to=${encodeURIComponent(path)}`)).toBe(path);
+    expect(signInPath(path)).toBe(`/sign-in?return_to=${encodeURIComponent(path)}`);
+    expect(signUpPath(path)).toBe(`/sign-up?return_to=${encodeURIComponent(path)}`);
+    expect(signUpPath('/')).toBe('/sign-up');
   });
 });
