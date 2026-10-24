@@ -57,6 +57,28 @@ describe('i18n resources', () => {
     expect(flatten(english).sort()).toEqual(flatten(chinese).sort());
   });
 
+  it('words the invitation landing page honestly in both languages', async () => {
+    const keys = [
+      'invitation.expiredTitle', 'invitation.expiredDescription',
+      'invitation.acceptedTitle', 'invitation.acceptedDescription',
+      'invitation.revokedTitle', 'invitation.revokedDescription',
+      'invitation.memberAlreadyDescription',
+      'organization.invitationState.pending', 'organization.invitationState.accepted',
+      'organization.invitationState.expired', 'organization.invitationState.revoked',
+    ];
+    for (const language of ['zh-CN', 'en']) {
+      for (const key of keys) {
+        expect(i18n.exists(key, { lng: language }), `missing ${language} key: ${key}`).toBe(true);
+      }
+    }
+
+    await i18n.changeLanguage('en');
+    expect(i18n.t('organization.deliveryNotice')).toContain('not enabled');
+
+    await i18n.changeLanguage('zh-CN');
+    expect(i18n.t('organization.deliveryNotice')).toBe('邮件通知暂未开通，请把链接直接发给对方。');
+  });
+
   it('defines every static translation key used by product components', () => {
     const files = [
       ...sourceFiles(join(process.cwd(), 'src/components/wayline')),
