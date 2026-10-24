@@ -1,29 +1,41 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, GitCompareArrows, History, MessageSquare, PencilLine, PencilRuler } from 'lucide-react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Field } from '@/components/wayline/field';
 import { StatusMark } from '@/components/wayline/status-mark';
 import { TaskGraphViewerCanvas } from '@/components/wayline/task-graph-editor-canvas';
 import { useWorkbench } from '@/context/workbench-context';
-import { formatDateTime, formatDuration, type TaskGraphVersionPayload, type TaskNode } from '@/domain/workbench';
+import { formatDateTime, formatDuration, type TaskGraphVersionPayload, type TaskGraphVersionTaskNode } from '@/domain/workbench';
 import { cn } from '@/lib/utils';
 import { userFacingError } from '@/lib/api/user-facing-error';
 
 type Tab = 'graph' | 'activity' | 'versions';
+type GraphView = 'published' | 'snapshot';
+
+interface InspectableNode {
+  ref: string;
+  title: string;
+  description: string;
+  estimatedMinutes: number | null;
+  estimateSource: 'manual' | 'ai' | null;
+}
 
 export default function RequestDetailPage() {
   const { t, i18n } = useTranslation();
   const { requestId = '' } = useParams();
-  const { requests, groups, graphs, executions, developers, comments, versions, changes, updateRequestContent, restoreGraphVersion, loadRequestDetails } = useWorkbench();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { requests, groups, graphs, executions, developers, comments, versions, changes, updateRequestContent, restoreGraphVersion, loadRequestDetails, loadVersion } = useWorkbench();
   const request = requests.find((item) => item.id === requestId);
   const graph = graphs.find((item) => item.requestId === requestId);
   const [tab, setTab] = useState<Tab>('graph');
+  const view: GraphView = searchParams.get('snapshot') === 'true' ? 'snapshot' : 'published';
   const [selectedRef, setSelectedRef] = useState(graph?.nodes[0]?.ref ?? '');
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -32,15 +44,32 @@ export default function RequestDetailPage() {
   const [contentDescription, setContentDescription] = useState('');
   const [contentSubmitting, setContentSubmitting] = useState(false);
   const contentRequest = useRef<Promise<unknown> | null>(null);
-  const selectedNode = graph?.nodes.find((item) => item.ref === selectedRef);
-  const selectedExecution = executions.find((item) => item.nodeRef === selectedRef);
-  const nodeComments = comments.filter((item) => item.requestId === requestId && item.nodeRef === selectedRef);
   const scopedGroups = groups.filter((item) => item.organizationId === request?.organizationId);
   const requestGroup = scopedGroups.find((item) => item.id === request?.taskGroupId);
   const requestVersions = versions.filter((item) => item.requestId === requestId);
   const publishedVersion = versions.find((item) => item.id === request?.publishedVersionId);
   const currentVersion = versions.find((item) => item.id === request?.currentVersionId);
   const activeChange = changes.find((item) => item.requestId === requestId && item.status === 'waiting_review');
+  const switchView = (next: GraphView) => {
+    setSearchParams((current) => {
+      const nextParams = new URLSearchParams(current);
+      if (next === 'snapshot') nextParams.set('snapshot', 'true');
+      else nextParams.delete('snapshot');
+      return nextParams;
+    }, { replace: true });
+  };
+  const snapshotPayload = currentVersion?.versionPayload ?? null;
+  const [snapshotStatus, setSnapshotStatus] = useState<'idle' | 'loading' | 'error'>('idle');
+  useEffect(() => {
+    if (view !== 'snapshot') return;
+    if (snapshotPayload || !request?.currentVersionId) { setSnapshotStatus('idle'); return; }
+    let active = true;
+    setSnapshotStatus('loading');
+    void loadVersion(requestId, request.currentVersionId)
+      .then(() => { if (active) setSnapshotStatus('idle'); })
+      .catch(() => { if (active) setSnapshotStatus('error'); });
+    return () => { active = false; };
+  }, [loadVersion, request?.currentVersionId, requestId, snapshotPayload, view]);
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -57,9 +86,6 @@ export default function RequestDetailPage() {
       });
     return () => { active = false; };
   }, [loadRequestDetails, requestId, t]);
-  useEffect(() => {
-    if (!selectedRef && graph?.nodes[0]) setSelectedRef(graph.nodes[0].ref);
-  }, [graph, selectedRef]);
   const publishedPayload = useMemo<TaskGraphVersionPayload | null>(() => graph ? {
     schema_version: 'task-graph-version/v1',
     graph: {
@@ -83,6 +109,28 @@ export default function RequestDetailPage() {
       edges: graph.edges.map((edge) => ({ ...edge })),
     },
   } : null, [graph, t]);
+  const displayPayload = view === 'snapshot' ? snapshotPayload : publishedPayload;
+  const hasGraph = Boolean(displayPayload && displayPayload.graph.nodes.length > 0);
+  const visibleNodes = useMemo<InspectableNode[]>(() => {
+    if (!displayPayload) return [];
+    return displayPayload.graph.nodes
+      .filter((node): node is TaskGraphVersionTaskNode => node.type === 'task')
+      .map((node) => ({
+        ref: node.ref,
+        title: t(`mock.nodes.${node.ref}.title`, { defaultValue: node.attributes.title }),
+        description: t(`mock.nodes.${node.ref}.description`, { defaultValue: node.attributes.description }),
+        estimatedMinutes: node.attributes.estimated_minutes,
+        estimateSource: node.attributes.estimate_source,
+      }));
+  }, [displayPayload, t]);
+  useEffect(() => {
+    if (!selectedRef && visibleNodes[0]) setSelectedRef(visibleNodes[0].ref);
+  }, [selectedRef, visibleNodes]);
+  const selectedNode = visibleNodes.find((item) => item.ref === selectedRef);
+  const selectedExecution = view === 'published' ? executions.find((item) => item.nodeRef === selectedRef) : undefined;
+  const nodeComments = view === 'published'
+    ? comments.filter((item) => item.requestId === requestId && item.nodeRef === selectedRef)
+    : [];
 
   const progress = useMemo(() => {
     if (!graph?.nodes.length) return 0;
@@ -144,28 +192,34 @@ export default function RequestDetailPage() {
         <button className={cn(tab === 'activity' && 'is-active')} onClick={() => setTab('activity')}>{t('requestDetail.activity')}</button>
         <button className={cn(tab === 'versions' && 'is-active')} onClick={() => setTab('versions')}>{t('requestDetail.versions')}</button>
       </div>
-      {tab === 'graph' && (loading && !graph ? (
-        <div className="wl-empty wl-empty--panel"><div className="wl-loader" /><p>{t('requestDetail.graphLoading')}</p></div>
-      ) : loadFailed && !graph ? (
-        <div className="wl-empty wl-empty--panel"><span>{t('requestDetail.emptyGraphLabel')}</span><h3>{t('common.requestFailed')}</h3></div>
-      ) : graph && publishedPayload && publishedPayload.graph.nodes.length > 0 ? (
+      {tab === 'graph' && (
         <div className="wl-graph-layout">
           <section className="wl-graph-canvas">
-            <div className="wl-graph-toolbar"><span>{t('requestDetail.publishedPlanLabel')}</span><span>{t('requestDetail.graphCounts', { tasks: graph.nodes.length, edges: graph.edges.length })}</span><Link className="wl-graph-edit-link" to={`/requests/${request.id}/graph`}><PencilRuler />{t('requestDetail.openEditor')}</Link></div>
-            <div className="wl-published-graph-canvas">
-              <TaskGraphViewerCanvas
-                payload={publishedPayload}
-                executions={executions}
-                developers={developers}
-                selectedNodeId={selectedRef || null}
-                onNodeClick={(nodeId) => { if (graph.nodes.some((node) => node.ref === nodeId)) setSelectedRef(nodeId); }}
-              />
-            </div>
-            <div className="wl-graph-legend"><span>{t('requestDetail.graphHelp')}</span><span>{t('requestDetail.selectedHelp')}</span></div>
+            <div className="wl-graph-toolbar"><span>{t(view === 'snapshot' ? 'requestDetail.snapshotPlanLabel' : 'requestDetail.publishedPlanLabel')}</span><ToggleGroup spacing={0} value={[view]} onValueChange={(value) => { const next = value[value.length - 1]; if (next === 'published' || next === 'snapshot') switchView(next); }}><ToggleGroupItem value="published" size="sm" variant="outline" className="text-xs">{t('requestDetail.published')}</ToggleGroupItem><ToggleGroupItem value="snapshot" size="sm" variant="outline" className="text-xs">{t('requestDetail.snapshot')}</ToggleGroupItem></ToggleGroup><span>{hasGraph ? t('requestDetail.graphCounts', { tasks: displayPayload!.graph.nodes.filter((node) => node.type === 'task').length, edges: displayPayload!.graph.edges.length }) : ''}</span><Link className="wl-graph-edit-link" to={`/requests/${request.id}/graph`}><PencilRuler />{t('requestDetail.openEditor')}</Link></div>
+            {!hasGraph ? (loading || snapshotStatus === 'loading' ? (
+              <div className="wl-empty wl-empty--panel wl-graph-empty--canvas"><div className="wl-loader" /><p>{t('requestDetail.graphLoading')}</p></div>
+            ) : loadFailed || snapshotStatus === 'error' ? (
+              <div className="wl-empty wl-empty--panel wl-graph-empty--canvas"><span>{t('requestDetail.emptyGraphLabel')}</span><h3>{t('common.requestFailed')}</h3></div>
+            ) : (
+              <div className="wl-empty wl-empty--panel wl-graph-empty--canvas"><span>{t('requestDetail.emptyGraphLabel')}</span><h3>{t('requestDetail.emptyGraphTitle')}</h3><p>{t('requestDetail.emptyGraphDescription')}</p><Link className="wl-primary-link wl-empty__action" to={`/requests/${request.id}/graph`}><PencilRuler />{t('requestDetail.openEditor')}</Link></div>
+            )) : (
+              <>
+                <div className="wl-published-graph-canvas">
+                  <TaskGraphViewerCanvas
+                    payload={displayPayload!}
+                    executions={view === 'snapshot' ? [] : executions}
+                    developers={view === 'snapshot' ? [] : developers}
+                    selectedNodeId={selectedRef || null}
+                    onNodeClick={(nodeId) => { if (visibleNodes.some((node) => node.ref === nodeId)) setSelectedRef(nodeId); }}
+                  />
+                </div>
+                <div className="wl-graph-legend"><span>{t('requestDetail.graphHelp')}</span><span>{t('requestDetail.selectedHelp')}</span></div>
+              </>
+            )}
           </section>
-          {selectedNode && <NodeInspector node={selectedNode} execution={selectedExecution} developers={developers} comments={nodeComments} />}
+          {hasGraph && selectedNode && <NodeInspector node={selectedNode} execution={selectedExecution} developers={developers} comments={nodeComments} />}
         </div>
-      ) : <div className="wl-empty wl-empty--panel"><span>{t('requestDetail.emptyGraphLabel')}</span><h3>{t('requestDetail.emptyGraphTitle')}</h3><p>{t('requestDetail.emptyGraphDescription')}</p><Link className="wl-primary-link wl-empty__action" to={`/requests/${request.id}/graph`}><PencilRuler />{t('requestDetail.openEditor')}</Link></div>)}
+      )}
       {tab === 'activity' && <ActivityTimeline graph={graph} executions={executions} />}
       {tab === 'versions' && <VersionHistory versions={requestVersions} publishedId={request.publishedVersionId} currentId={request.currentVersionId} onRestore={(versionId) => { void restoreGraphVersion(request.id, versionId).then(() => toast.success(t('requestDetail.restored'))).catch((error: unknown) => toast.error(userFacingError(error, t))); }} />}
       <Dialog open={contentOpen} onOpenChange={(open) => { if (!contentSubmitting) setContentOpen(open); }}><DialogContent className="wl-dialog-wide"><DialogHeader><div className="wl-eyebrow">{t('requestDetail.editContentLabel')}</div><DialogTitle>{t('requestDetail.editContentTitle')}</DialogTitle><DialogDescription>{t('requestDetail.editContentDescription')}</DialogDescription></DialogHeader><form className="wl-form-stack" onSubmit={submitContent} aria-busy={contentSubmitting}><Field label={t('requestDetail.contentTitle')}><Input value={contentTitle} onChange={(event) => setContentTitle(event.target.value)} maxLength={255} required disabled={contentSubmitting} /></Field><Field label={t('requestDetail.contentDescription')}><Textarea rows={7} value={contentDescription} onChange={(event) => setContentDescription(event.target.value)} maxLength={20000} disabled={contentSubmitting} /></Field><DialogFooter><Button type="button" variant="outline" onClick={() => setContentOpen(false)} disabled={contentSubmitting}>{t('common.cancel')}</Button><Button type="submit" className="wl-primary-button" disabled={!contentTitle.trim() || contentSubmitting}><PencilLine />{t(contentSubmitting ? 'requestDetail.savingContent' : 'requestDetail.saveContent')}</Button></DialogFooter></form></DialogContent></Dialog>
@@ -174,16 +228,16 @@ export default function RequestDetailPage() {
 }
 
 function NodeInspector({ node, execution, developers, comments }: {
-  node: TaskNode; execution?: ReturnType<typeof useWorkbench>['executions'][number]; developers: ReturnType<typeof useWorkbench>['developers']; comments: ReturnType<typeof useWorkbench>['comments'];
+  node: InspectableNode; execution?: ReturnType<typeof useWorkbench>['executions'][number]; developers: ReturnType<typeof useWorkbench>['developers']; comments: ReturnType<typeof useWorkbench>['comments'];
 }) {
   const { t, i18n } = useTranslation();
   const assignees = developers.filter((item) => execution?.assigneeIds.includes(item.id));
   return (
     <aside className="wl-node-inspector">
       <div className="wl-eyebrow">{t('requestDetail.nodeLabel')}</div><h2>{t(`mock.nodes.${node.ref}.title`, { defaultValue: node.title })}</h2><p>{t(`mock.nodes.${node.ref}.description`, { defaultValue: node.description })}</p>
-      <dl className="wl-node-facts"><div><dt>{t('requestDetail.status')}</dt><dd>{execution ? <StatusMark status={execution.status} /> : '—'}</dd></div><div><dt>{t('requestDetail.priority')}</dt><dd>{execution ? t(`priority.${execution.priority}`) : '—'}</dd></div><div><dt>{t('requestDetail.estimate')}</dt><dd>{formatDuration(node.estimatedMinutes, t('estimate.pending'))} · {node.estimateSource === 'ai' ? t('estimate.ai') : t('estimate.manual')}</dd></div><div><dt>{t('requestDetail.plannedStart')}</dt><dd>{execution?.plannedStartAt ? formatDateTime(execution.plannedStartAt, i18n.resolvedLanguage) : t('requestDetail.unscheduled')}</dd></div></dl>
-      <div className="wl-assignees"><span>{t('requestDetail.assignees')}</span>{assignees.length ? assignees.map((person) => <div key={person.id}><i>{person.initials}</i><span><strong>{person.name}</strong><small>{person.role}</small></span></div>) : <p>{t('requestDetail.unassigned')}</p>}</div>
-      <div className="wl-comments"><div className="wl-comments__heading"><span><MessageSquare />{t('requestDetail.comments')}</span><em>{comments.length}</em></div><p className="wl-comments__readonly">{t('requestDetail.commentsReadonly')}</p>{comments.map((item) => <article key={item.id}><header><strong>{item.author || t('requestDetail.deliveryTeam')}</strong><time>{formatDateTime(item.createdAt, i18n.resolvedLanguage)}</time></header><p>{t(`mock.comments.${item.id}`, { defaultValue: item.content })}</p></article>)}{comments.length === 0 && <p className="wl-muted">{t('requestDetail.noComments')}</p>}</div>
+      <dl className="wl-node-facts"><div><dt>{t('requestDetail.status')}</dt><dd>{execution ? <StatusMark status={execution.status} /> : '—'}</dd></div><div><dt>{t('requestDetail.priority')}</dt><dd>{execution ? t(`priority.${execution.priority}`) : '—'}</dd></div><div><dt>{t('requestDetail.estimate')}</dt><dd>{formatDuration(node.estimatedMinutes, t('estimate.pending'))} · {node.estimateSource === 'ai' ? t('estimate.ai') : node.estimateSource === 'manual' ? t('estimate.manual') : '—'}</dd></div><div><dt>{t('requestDetail.plannedStart')}</dt><dd>{execution?.plannedStartAt ? formatDateTime(execution.plannedStartAt, i18n.resolvedLanguage) : t('requestDetail.unscheduled')}</dd></div></dl>
+      {execution && <div className="wl-assignees"><span>{t('requestDetail.assignees')}</span>{assignees.length ? assignees.map((person) => <div key={person.id}><i>{person.initials}</i><span><strong>{person.name}</strong><small>{person.role}</small></span></div>) : <p>{t('requestDetail.unassigned')}</p>}</div>}
+      {execution && <div className="wl-comments"><div className="wl-comments__heading"><span><MessageSquare />{t('requestDetail.comments')}</span><em>{comments.length}</em></div><p className="wl-comments__readonly">{t('requestDetail.commentsReadonly')}</p>{comments.map((item) => <article key={item.id}><header><strong>{item.author || t('requestDetail.deliveryTeam')}</strong><time>{formatDateTime(item.createdAt, i18n.resolvedLanguage)}</time></header><p>{t(`mock.comments.${item.id}`, { defaultValue: item.content })}</p></article>)}{comments.length === 0 && <p className="wl-muted">{t('requestDetail.noComments')}</p>}</div>}
     </aside>
   );
 }
