@@ -73,6 +73,53 @@ export interface TaskGroup {
   updated_at: string;
 }
 
+export type InvitationStatus = 'pending' | 'accepted' | 'expired' | 'revoked';
+export type InvitationDeliveryStatus = 'queued' | 'sent' | 'failed';
+
+export interface OrganizationMember {
+  membership_id: string;
+  hub_user_id: string;
+  username: string | null;
+  role: OrganizationRole;
+  joined_at: string;
+}
+
+export interface OrganizationInvitation {
+  id: string;
+  organization_id: string;
+  email: string | null;
+  role: 'collaborator';
+  status: InvitationStatus;
+  delivery_status: InvitationDeliveryStatus;
+  delivery_attempts: number;
+  invited_by_hub_user_id: string;
+  invited_by_username: string | null;
+  accepted_by_hub_user_id: string | null;
+  accepted_by_username: string | null;
+  expires_at: string;
+  sent_at: string | null;
+  first_opened_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** 仅出现在创建/重发的 201 响应里；不得写入任何持久化存储。 */
+export interface CreatedOrganizationInvitation extends OrganizationInvitation {
+  invite_token: string;
+}
+
+export interface InvitationPreview {
+  organization_name: string;
+  status: InvitationStatus;
+  expires_at: string;
+}
+
+export interface AcceptedInvitation {
+  organization_id: string;
+  organization_name: string;
+  membership: OrganizationMember;
+}
+
 export interface DeliveryRequest {
   id: string;
   organization_id: string;

@@ -4,7 +4,10 @@ import type {
   DeliveryRequestVersionDiff,
   DeveloperProfile as ApiDeveloperProfile,
   HubUserIdentity,
+  InvitationPreview as ApiInvitationPreview,
   Organization as ApiOrganization,
+  OrganizationInvitation as ApiOrganizationInvitation,
+  OrganizationMember as ApiOrganizationMember,
   TaskExecutionDocument,
   TaskGraphDocument,
   TaskGroup as ApiTaskGroup,
@@ -19,7 +22,10 @@ import {
   type DeliveryVersion,
   type DeveloperProfile,
   type HubUser,
+  type InvitationPreview,
   type Organization,
+  type OrganizationInvitation,
+  type OrganizationMember,
   type ReviewDiff,
   type TaskExecution,
   type TaskGraph,
@@ -45,6 +51,40 @@ export function mapOrganization(organization: ApiOrganization): Organization {
     name: organization.name,
     status: organization.status,
     currentUserRole: organization.current_user_role,
+  };
+}
+
+export function mapOrganizationMember(member: ApiOrganizationMember): OrganizationMember {
+  return {
+    membershipId: member.membership_id,
+    hubUserId: member.hub_user_id,
+    username: member.username,
+    role: member.role,
+    joinedAt: member.joined_at,
+  };
+}
+
+export function mapOrganizationInvitation(invitation: ApiOrganizationInvitation): OrganizationInvitation {
+  return {
+    id: invitation.id,
+    maskedEmail: invitation.email,
+    status: invitation.status,
+    deliveryStatus: invitation.delivery_status,
+    invitedByHubUserId: invitation.invited_by_hub_user_id,
+    invitedByUsername: invitation.invited_by_username,
+    acceptedByUsername: invitation.accepted_by_username,
+    expiresAt: invitation.expires_at,
+    sentAt: invitation.sent_at,
+    firstOpenedAt: invitation.first_opened_at,
+    createdAt: invitation.created_at,
+  };
+}
+
+export function mapInvitationPreview(preview: ApiInvitationPreview): InvitationPreview {
+  return {
+    organizationName: preview.organization_name,
+    status: preview.status,
+    expiresAt: preview.expires_at,
   };
 }
 

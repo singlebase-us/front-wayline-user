@@ -18,4 +18,22 @@ describe('userFacingError', () => {
     await i18n.changeLanguage('zh-CN');
     expect(userFacingError(new Error('leaseRequired'), i18n.t)).toBe('操作失败，请稍后重试。');
   });
+
+  it('names invitation failures instead of a generic conflict', async () => {
+    await i18n.changeLanguage('en');
+    expect(userFacingError(new ApiError('invitation is not acceptable', 409, 422003), i18n.t)).toBe(
+      'This invitation link can no longer be used.',
+    );
+    expect(userFacingError(new ApiError('user is already a member', 409, 422004), i18n.t)).toBe(
+      'You are already a member of this workspace.',
+    );
+    expect(userFacingError(new ApiError('sent too recently', 409, 422005), i18n.t)).toBe(
+      'This invitation was just resent. Please try again in a minute.',
+    );
+
+    await i18n.changeLanguage('zh-CN');
+    expect(userFacingError(new ApiError('invalid invitation email', 400, 422001), i18n.t)).toBe(
+      '这个邮箱地址看起来不太对，请检查后重试。',
+    );
+  });
 });

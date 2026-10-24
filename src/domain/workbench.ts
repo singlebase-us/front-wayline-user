@@ -20,6 +20,39 @@ export interface Organization {
   currentUserRole: 'owner' | 'collaborator';
 }
 
+export type InvitationStatus = 'pending' | 'accepted' | 'expired' | 'revoked';
+export type InvitationDeliveryStatus = 'queued' | 'sent' | 'failed';
+
+/** 成员展示名；服务端补不到时为 null，届时只能按加入时间指代，不得渲染内部 ID。 */
+export interface OrganizationMember {
+  membershipId: string;
+  hubUserId: string;
+  username: string | null;
+  role: 'owner' | 'collaborator';
+  joinedAt: string;
+}
+
+export interface OrganizationInvitation {
+  id: string;
+  /** 服务端脱敏后的投递地址；接受后为 null。 */
+  maskedEmail: string | null;
+  status: InvitationStatus;
+  deliveryStatus: InvitationDeliveryStatus;
+  invitedByHubUserId: string;
+  invitedByUsername: string | null;
+  acceptedByUsername: string | null;
+  expiresAt: string;
+  sentAt: string | null;
+  firstOpenedAt: string | null;
+  createdAt: string;
+}
+
+export interface InvitationPreview {
+  organizationName: string;
+  status: InvitationStatus;
+  expiresAt: string;
+}
+
 export interface TaskGroup {
   id: string;
   organizationId: string;

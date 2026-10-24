@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { mapDeliveryRequestListItem, mapDeveloperProfile, mapReviewDiff, mapTaskComments, mapTaskGraph } from './mappers';
-import type { DeliveryRequestListItem, DeliveryRequestVersionDiff, DeveloperProfile, TaskGraphDocument, TaskNodeComment } from './types';
+import { mapDeliveryRequestListItem, mapDeveloperProfile, mapOrganizationInvitation, mapOrganizationMember, mapReviewDiff, mapTaskComments, mapTaskGraph } from './mappers';
+import type { CreatedOrganizationInvitation, DeliveryRequestListItem, DeliveryRequestVersionDiff, DeveloperProfile, OrganizationInvitation, TaskGraphDocument, TaskNodeComment } from './types';
 
 const profile: DeveloperProfile = {
   id: 'developer-1',
@@ -86,5 +86,64 @@ describe('mapTaskGraph', () => {
     };
 
     expect(mapTaskGraph(document).summary).toBeNull();
+  });
+});
+
+describe('organization access mappers', () => {
+  const invitation: OrganizationInvitation = {
+    id: 'invitation-1',
+    organization_id: 'organization-1',
+    email: 'a***@corp.com',
+    role: 'collaborator',
+    status: 'pending',
+    delivery_status: 'queued',
+    delivery_attempts: 0,
+    invited_by_hub_user_id: 'user-1',
+    invited_by_username: 'Mira Chen',
+    accepted_by_hub_user_id: null,
+    accepted_by_username: null,
+    expires_at: '2026-10-26T08:00:00.000Z',
+    sent_at: null,
+    first_opened_at: null,
+    created_at: '2026-10-24T08:00:00.000Z',
+    updated_at: '2026-10-24T08:00:00.000Z',
+  };
+
+  it('keeps the masked email and the inviter name without the raw address', () => {
+    expect(mapOrganizationInvitation(invitation)).toEqual({
+      id: 'invitation-1',
+      maskedEmail: 'a***@corp.com',
+      status: 'pending',
+      deliveryStatus: 'queued',
+      invitedByHubUserId: 'user-1',
+      invitedByUsername: 'Mira Chen',
+      acceptedByUsername: null,
+      expiresAt: '2026-10-26T08:00:00.000Z',
+      sentAt: null,
+      firstOpenedAt: null,
+      createdAt: '2026-10-24T08:00:00.000Z',
+    });
+  });
+
+  it('drops the one-time token from the mapped invitation', () => {
+    const created: CreatedOrganizationInvitation = { ...invitation, invite_token: '0123456789abcdef0123456789abcdef' };
+
+    expect(mapOrganizationInvitation(created)).not.toHaveProperty('invite_token');
+  });
+
+  it('maps a member whose display name could not be resolved', () => {
+    expect(mapOrganizationMember({
+      membership_id: 'membership-1',
+      hub_user_id: 'user-2',
+      username: null,
+      role: 'collaborator',
+      joined_at: '2026-10-24T08:00:00.000Z',
+    })).toEqual({
+      membershipId: 'membership-1',
+      hubUserId: 'user-2',
+      username: null,
+      role: 'collaborator',
+      joinedAt: '2026-10-24T08:00:00.000Z',
+    });
   });
 });

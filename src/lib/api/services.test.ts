@@ -120,6 +120,92 @@ describe('Hub User API services', () => {
     expect(deliveryWorkflowApi.restoreVersion).toBeTypeOf('function');
   });
 
+  it('lists organization members and invitations under the Hub User namespace', async () => {
+    const { apiClient } = await import('./client');
+    const services = await import('./services');
+    const requests: InternalAxiosRequestConfig[] = [];
+    apiClient.defaults.adapter = async (config): Promise<AxiosResponse> => {
+      requests.push(config);
+      return {
+        data: { code: 0, message: 'ok', data: { items: [], next_cursor: null } },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    };
+
+    await services.organizationMembersApi.list('organization-id', { role: 'collaborator' });
+    await services.organizationInvitationsApi.list('organization-id');
+
+    expect(requests.map(({ url }) => url)).toEqual([
+      '/hub/api/v1/organizations/organization-id/members',
+      '/hub/api/v1/organizations/organization-id/invitations',
+    ]);
+  });
+
+  it('carries the one-time invite token out of create and resend only', async () => {
+    const { apiClient } = await import('./client');
+    const services = await import('./services');
+    const requests: InternalAxiosRequestConfig[] = [];
+    apiClient.defaults.adapter = async (config): Promise<AxiosResponse> => {
+      requests.push(config);
+      return {
+        data: {
+          code: 0,
+          message: 'ok',
+          data: { ...invitationView(), invite_token: '0123456789abcdef0123456789abcdef' },
+        },
+        status: 201,
+        statusText: 'Created',
+        headers: {},
+        config,
+      };
+    };
+
+    const created = await services.organizationInvitationsApi.create('organization-id', 'alex@corp.com');
+    const resent = await services.organizationInvitationsApi.resend('organization-id', 'invitation-id');
+
+    expect(created.invite_token).toBe('0123456789abcdef0123456789abcdef');
+    expect(resent.invite_token).toBe('0123456789abcdef0123456789abcdef');
+    expect(requests.map(({ url }) => url)).toEqual([
+      '/hub/api/v1/organizations/organization-id/invitations',
+      '/hub/api/v1/organizations/organization-id/invitations/invitation-id/resend',
+    ]);
+    expect(JSON.parse(requests[0].data as string)).toEqual({ email: 'alex@corp.com' });
+  });
+
+  it('previews an invitation by query token and accepts it by body token', async () => {
+    const { apiClient } = await import('./client');
+    const services = await import('./services');
+    const requests: InternalAxiosRequestConfig[] = [];
+    apiClient.defaults.adapter = async (config): Promise<AxiosResponse> => {
+      requests.push(config);
+      const isPreview = config.method === 'get';
+      return {
+        data: {
+          code: 0,
+          message: 'ok',
+          data: isPreview
+            ? { organization_name: 'Northstar', status: 'pending', expires_at: '2026-10-26T08:00:00.000Z' }
+            : { organization_id: 'organization-id', organization_name: 'Northstar', membership: memberView() },
+        },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    };
+
+    await services.invitationsApi.preview('0123456789abcdef0123456789abcdef');
+    await services.invitationsApi.accept('0123456789abcdef0123456789abcdef');
+
+    expect(requests[0].url).toBe('/hub/api/v1/invitations');
+    expect(requests[0].params).toEqual({ token: '0123456789abcdef0123456789abcdef' });
+    expect(requests[1].url).toBe('/hub/api/v1/invitations/accept');
+    expect(JSON.parse(requests[1].data as string)).toEqual({ token: '0123456789abcdef0123456789abcdef' });
+  });
+
   it('inspects and decides CLI device authorization through the User API', async () => {
     const { apiClient } = await import('./client');
     const { cliDeviceAuthApi } = await import('./services');
@@ -162,3 +248,34 @@ describe('Hub User API services', () => {
     });
   });
 });
+
+function memberView() {
+  return {
+    membership_id: 'membership-id',
+    hub_user_id: 'user-id',
+    username: 'Alice',
+    role: 'collaborator',
+    joined_at: '2026-10-24T08:00:00.000Z',
+  };
+}
+
+function invitationView() {
+  return {
+    id: 'invitation-id',
+    organization_id: 'organization-id',
+    email: 'a***@corp.com',
+    role: 'collaborator',
+    status: 'pending',
+    delivery_status: 'queued',
+    delivery_attempts: 0,
+    invited_by_hub_user_id: 'user-id',
+    invited_by_username: null,
+    accepted_by_hub_user_id: null,
+    accepted_by_username: null,
+    expires_at: '2026-10-26T08:00:00.000Z',
+    sent_at: null,
+    first_opened_at: null,
+    created_at: '2026-10-24T08:00:00.000Z',
+    updated_at: '2026-10-24T08:00:00.000Z',
+  };
+}

@@ -2,6 +2,8 @@ import { apiClient } from './client';
 import type {
   ApiResponse,
   AuthResponse,
+  AcceptedInvitation,
+  CreatedOrganizationInvitation,
   CursorPage,
   DeliveryRequest,
   DeliveryRequestListItem,
@@ -15,7 +17,12 @@ import type {
   HubUserIdentity,
   InspectedCliDeviceAuthorization,
   CliDeviceAuthorizationDecisionResponse,
+  InvitationPreview,
+  InvitationStatus,
   Organization,
+  OrganizationInvitation,
+  OrganizationMember,
+  OrganizationRole,
   OrganizationStatus,
   PageQuery,
   TaskExecutionDocument,
@@ -87,6 +94,39 @@ export const organizationsApi = {
   create: (name: string) => dataOf<Organization>(apiClient.post(`${hubBase}/organizations`, { name })),
   update: (id: string, input: { name?: string; status?: OrganizationStatus }) =>
     dataOf<Organization>(apiClient.patch(`${hubBase}/organizations/${id}`, input)),
+};
+
+export const organizationMembersApi = {
+  list: (organizationId: string, query: PageQuery & { role?: OrganizationRole } = {}) =>
+    dataOf<CursorPage<OrganizationMember>>(
+      apiClient.get(`${hubBase}/organizations/${organizationId}/members`, { params: compactParams(query) }),
+    ),
+};
+
+export const organizationInvitationsApi = {
+  list: (organizationId: string, query: PageQuery & { status?: InvitationStatus } = {}) =>
+    dataOf<CursorPage<OrganizationInvitation>>(
+      apiClient.get(`${hubBase}/organizations/${organizationId}/invitations`, { params: compactParams(query) }),
+    ),
+  create: (organizationId: string, email: string) =>
+    dataOf<CreatedOrganizationInvitation>(
+      apiClient.post(`${hubBase}/organizations/${organizationId}/invitations`, { email }),
+    ),
+  resend: (organizationId: string, invitationId: string) =>
+    dataOf<CreatedOrganizationInvitation>(
+      apiClient.post(`${hubBase}/organizations/${organizationId}/invitations/${invitationId}/resend`),
+    ),
+  revoke: (organizationId: string, invitationId: string) =>
+    dataOf<{ id: string; status: InvitationStatus }>(
+      apiClient.delete(`${hubBase}/organizations/${organizationId}/invitations/${invitationId}`),
+    ),
+};
+
+export const invitationsApi = {
+  preview: (token: string) =>
+    dataOf<InvitationPreview>(apiClient.get(`${hubBase}/invitations`, { params: { token } })),
+  accept: (token: string) =>
+    dataOf<AcceptedInvitation>(apiClient.post(`${hubBase}/invitations/accept`, { token })),
 };
 
 export const taskGroupsApi = {

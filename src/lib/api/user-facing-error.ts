@@ -8,6 +8,11 @@ const codeKeys: Record<string, string> = {
   '410010': 'common.oauthFailed',
   '410011': 'common.serviceUnavailable',
   '410012': 'common.verifiedEmailRequired',
+  '422001': 'common.invitationEmailInvalid',
+  '422002': 'common.invitationQuotaExceeded',
+  '422003': 'common.invitationNotAcceptable',
+  '422004': 'common.invitationAlreadyMember',
+  '422005': 'common.invitationResendTooSoon',
 };
 
 export function userFacingError(error: unknown, t: TFunction): string {
