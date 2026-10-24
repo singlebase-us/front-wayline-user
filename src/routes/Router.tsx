@@ -5,6 +5,7 @@ import { returnToFromSearch, signInPath } from '@/lib/auth-return';
 import { decidePublicOnlyRoute, decideWorkspaceRoute } from './route-guards';
 import Loadable from '@/layouts/full/shared/loadable/Loadable';
 import Spinner from '@/views/spinner/Spinner';
+import RouteErrorPage from '@/views/wayline/route-error-page';
 
 const AppShell = Loadable(lazy(() => import('@/layouts/wayline/app-shell')));
 const AuthLayout = Loadable(lazy(() => import('@/layouts/wayline/auth-layout')));
@@ -12,6 +13,7 @@ const SignInPage = Loadable(lazy(() => import('@/views/wayline/sign-in-page')));
 const SignUpPage = Loadable(lazy(() => import('@/views/wayline/sign-up-page')));
 const OAuthCallbackPage = Loadable(lazy(() => import('@/views/wayline/oauth-callback-page')));
 const DeviceActivationPage = Loadable(lazy(() => import('@/views/wayline/device-activation-page')));
+const InvitationAcceptPage = Loadable(lazy(() => import('@/views/wayline/invitation-accept-page')));
 const OnboardingPage = Loadable(lazy(() => import('@/views/wayline/onboarding-page')));
 const OverviewPage = Loadable(lazy(() => import('@/views/wayline/overview-page')));
 const RequestsPage = Loadable(lazy(() => import('@/views/wayline/requests-page')));
@@ -62,46 +64,53 @@ function PublicOnlyRoute() {
 
 const router = createBrowserRouter([
   {
-    element: <PublicOnlyRoute />,
-    children: [{
-      element: <AuthLayout />,
-      children: [
-        { path: '/sign-in', element: <SignInPage /> },
-        { path: '/sign-up', element: <SignUpPage /> },
-      ],
-    }],
-  },
-  { path: '/oauth/github/callback', element: <OAuthCallbackPage /> },
-  {
-    element: <AuthenticatedRoute />,
+    errorElement: <RouteErrorPage />,
     children: [
       {
-        path: '/cli/activate',
-        element: <DeviceActivationPage />,
+        element: <PublicOnlyRoute />,
+        children: [{
+          element: <AuthLayout />,
+          children: [
+            { path: '/sign-in', element: <SignInPage /> },
+            { path: '/sign-up', element: <SignUpPage /> },
+          ],
+        }],
       },
+      { path: '/oauth/github/callback', element: <OAuthCallbackPage /> },
+      // 受邀者可能还没有账号，因此这条路由既不过 AuthenticatedRoute 也不过 WorkspaceRoute。
+      { path: '/invite', element: <InvitationAcceptPage /> },
       {
-        element: <WorkspaceRoute />,
+        element: <AuthenticatedRoute />,
         children: [
-          { path: '/onboarding', element: <OnboardingPage /> },
           {
-            element: <AppShell />,
+            path: '/cli/activate',
+            element: <DeviceActivationPage />,
+          },
+          {
+            element: <WorkspaceRoute />,
             children: [
-              { index: true, element: <OverviewPage /> },
-              { path: '/requests', element: <RequestsPage /> },
-              { path: '/requests/:requestId', element: <RequestDetailPage /> },
-              { path: '/requests/:requestId/graph', element: <TaskGraphEditorPage /> },
-              { path: '/requests/:requestId/reviews/:changeId', element: <ReviewPage /> },
-              { path: '/settings/profile', element: <ProfileSettingsPage /> },
-              { path: '/settings/organization', element: <OrganizationSettingsPage /> },
-              { path: '/skills', element: <SkillsPage /> },
-              { path: '/faq', element: <FaqPage /> },
+              { path: '/onboarding', element: <OnboardingPage /> },
+              {
+                element: <AppShell />,
+                children: [
+                  { index: true, element: <OverviewPage /> },
+                  { path: '/requests', element: <RequestsPage /> },
+                  { path: '/requests/:requestId', element: <RequestDetailPage /> },
+                  { path: '/requests/:requestId/graph', element: <TaskGraphEditorPage /> },
+                  { path: '/requests/:requestId/reviews/:changeId', element: <ReviewPage /> },
+                  { path: '/settings/profile', element: <ProfileSettingsPage /> },
+                  { path: '/settings/organization', element: <OrganizationSettingsPage /> },
+                  { path: '/skills', element: <SkillsPage /> },
+                  { path: '/faq', element: <FaqPage /> },
+                ],
+              },
             ],
           },
         ],
       },
+      { path: '*', element: <NotFoundPage /> },
     ],
   },
-  { path: '*', element: <NotFoundPage /> },
 ]);
 
 export default router;

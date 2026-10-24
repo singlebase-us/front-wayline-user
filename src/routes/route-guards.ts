@@ -1,3 +1,5 @@
+import type { InvitationStatus } from '@/domain/workbench';
+
 export type RouteGuardDecision =
   | { type: 'allow' }
   | { type: 'loading' }
@@ -31,6 +33,34 @@ export function decidePublicOnlyRoute({
     type: 'redirect',
     to: returnTo === '/' && organizationCount === 0 ? '/onboarding' : returnTo,
   };
+}
+
+export type InvitationStage =
+  | { type: 'checking' }
+  | { type: 'invalid' }
+  | { type: 'signIn' }
+  | { type: 'join' }
+  | { type: 'unusable'; reason: Exclude<InvitationStatus, 'pending'> };
+
+interface InvitationRouteState {
+  ready: boolean;
+  hasUser: boolean;
+  /** 预览失败或 token 非法时为 null，由 invalid 区分“还没查”和“查不到”。 */
+  previewStatus: InvitationStatus | null;
+  invalid: boolean;
+}
+
+/** 邀请落地页是公开路由：它不把人踢走，只决定此刻该呈现哪一步。 */
+export function decideInvitationRoute({
+  ready,
+  hasUser,
+  previewStatus,
+  invalid,
+}: InvitationRouteState): InvitationStage {
+  if (!ready) return { type: 'checking' };
+  if (invalid || previewStatus === null) return { type: 'invalid' };
+  if (previewStatus !== 'pending') return { type: 'unusable', reason: previewStatus };
+  return hasUser ? { type: 'join' } : { type: 'signIn' };
 }
 
 export function decideWorkspaceRoute({

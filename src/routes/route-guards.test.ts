@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decidePublicOnlyRoute, decideWorkspaceRoute } from './route-guards';
+import { decideInvitationRoute, decidePublicOnlyRoute, decideWorkspaceRoute } from './route-guards';
 
 describe('route guards', () => {
   it('does not treat organizations that are still loading as an empty account', () => {
@@ -34,5 +34,46 @@ describe('route guards', () => {
       organizationCount: 1,
       pathname: '/onboarding',
     })).toEqual({ type: 'redirect', to: '/' });
+  });
+});
+
+describe('decideInvitationRoute', () => {
+  it('waits for the session before asking an invitee to sign in', () => {
+    expect(decideInvitationRoute({
+      ready: false,
+      hasUser: false,
+      previewStatus: 'pending',
+      invalid: false,
+    })).toEqual({ type: 'checking' });
+  });
+
+  it('sends an anonymous invitee to sign in or register instead of joining', () => {
+    expect(decideInvitationRoute({
+      ready: true,
+      hasUser: false,
+      previewStatus: 'pending',
+      invalid: false,
+    })).toEqual({ type: 'signIn' });
+    expect(decideInvitationRoute({
+      ready: true,
+      hasUser: true,
+      previewStatus: 'pending',
+      invalid: false,
+    })).toEqual({ type: 'join' });
+  });
+
+  it('treats an unusable link as invalid instead of offering to join', () => {
+    expect(decideInvitationRoute({
+      ready: true,
+      hasUser: true,
+      previewStatus: null,
+      invalid: true,
+    })).toEqual({ type: 'invalid' });
+    expect(decideInvitationRoute({
+      ready: true,
+      hasUser: true,
+      previewStatus: 'expired',
+      invalid: false,
+    })).toEqual({ type: 'unusable', reason: 'expired' });
   });
 });
