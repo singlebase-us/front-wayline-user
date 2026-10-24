@@ -76,7 +76,8 @@ Wire types 不直接复用页面 camelCase model。阶段 4 在 Repository/Mappe
 
 - Auth：login、register、Google OAuth、GitHub OAuth、refresh；
 - Profile：me、nickname、contact、avatar upload/set；
-- Organization：list/get/create/update；
+- Organization：list/get/create/update；Member：list（带展示名，见 `phase-5-organization-invitations.md`）；
+- Organization Invitation：create/list/resend/revoke，以及匿名的 preview 与 accept；
 - Task Group：list/create/rename/delete；
 - Delivery Request：list/get/create/move group；
 - Developer Profile：list/get/batch get；

@@ -3,7 +3,8 @@
 ## Project overview
 
 Wayline 客户侧交付协作中心，基于 Vite 8、React 19 和 TypeScript。当前处于阶段 4，认证、组织、
-交付需求、任务图、执行态、开发者资料、版本与审批均通过 Gateway 的真实 User/Hub API 获取。
+交付需求、任务图、执行态、开发者资料、版本与审批均通过 Gateway 的真实 User/Hub API 获取；阶段 5
+（组织成员列表与定向邮箱邀请，见 `docs/sdd/phase-5-organization-invitations.md`）已完成前端实现。
 
 - Package manager: pnpm 10.30.3
 - Routing: `react-router` + `createBrowserRouter`

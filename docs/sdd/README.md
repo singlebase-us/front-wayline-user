@@ -8,6 +8,7 @@
 | 2. UI 原型 | [`phase-2-ui-prototype.md`](./phase-2-ui-prototype.md) | 已审批 | 不接后端的完整可操作原型获批 |
 | 3. API Client 与认证 | [`phase-3-api-client.md`](./phase-3-api-client.md) | 已审批 | API Client、登录和 Token 机制获批 |
 | 4. 后端联调 | [`phase-4-backend-integration.md`](./phase-4-backend-integration.md) | 执行中 | 前端接入完成；等待开发环境部署最新昵称、登出与 User 图编辑能力后完成联调 |
+| 5. 组织成员与邮箱邀请 | [`phase-5-organization-invitations.md`](./phase-5-organization-invitations.md) | 执行中 | 成员列表、邀请管理、`/invite` 落地页获批；邮件投递随后端 Resend 配置另行验收 |
 
 ## 共同约束
 
