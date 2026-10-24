@@ -94,6 +94,13 @@ export function InviteMemberDialog({
               <code>{grant.inviteUrl}</code>
               <Button variant="outline" onClick={() => void copy()}><Link2 />{t('organization.copyLink')}</Button>
             </div>
+            <p className="wl-invite-note">
+              {grant.invitation.deliveryStatus === 'sent'
+                ? t('organization.emailSentNotice', { email: grant.invitation.maskedEmail ?? '' })
+                : grant.invitation.deliveryStatus === 'failed'
+                  ? t('organization.emailFailedNotice')
+                  : t('organization.emailQueuedNotice')}
+            </p>
             <p className="wl-invite-note">{t('organization.linkOnceWarning')}</p>
             <DialogFooter>
               <Button className="wl-primary-button" onClick={() => onOpenChange(false)}>{t('organization.done')}</Button>

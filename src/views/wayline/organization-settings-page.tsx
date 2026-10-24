@@ -115,6 +115,7 @@ export default function OrganizationSettingsPage() {
                         {invitation.status === 'pending'
                           ? t('organization.invitationExpires', { date: formatDateTime(invitation.expiresAt, i18n.language) })
                           : t(`organization.invitationState.${invitation.status}`)}
+                        {invitation.status === 'pending' ? ` · ${t(`organization.deliveryState.${invitation.deliveryStatus}`)}` : ''}
                         {invitation.invitedByUsername ? ` · ${t('organization.invitedBy', { name: invitation.invitedByUsername })}` : ''}
                       </small>
                     </div>
@@ -132,7 +133,6 @@ export default function OrganizationSettingsPage() {
               </ul>
             ) : <p className="wl-quiet-note">{t('organization.invitationsEmpty')}</p>
           ) : <p className="wl-quiet-note">{t('organization.loading')}</p>}
-          <p className="wl-invite-note">{t('organization.deliveryNotice')}</p>
         </section>
       </div>
       <CreateOrganizationDialog open={createOpen} onOpenChange={setCreateOpen} />

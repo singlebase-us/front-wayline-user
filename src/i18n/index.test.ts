@@ -57,6 +57,17 @@ describe('i18n resources', () => {
     expect(flatten(english).sort()).toEqual(flatten(chinese).sort());
   });
 
+  it('interpolates every placeholder with i18next syntax', () => {
+    // 单花括号不会被 i18next 替换，界面上会原样显示 {date} 这样的占位符。
+    const strings = (value: unknown): string[] =>
+      typeof value === 'string' ? [value] : Object.values(value ?? {}).flatMap(strings);
+    for (const language of ['zh-CN', 'en']) {
+      for (const text of strings(i18n.getResourceBundle(language, 'translation'))) {
+        expect(text).not.toMatch(/(^|[^{])\{[a-zA-Z]\w*\}(?![}])/u);
+      }
+    }
+  });
+
   it('words the invitation landing page honestly in both languages', async () => {
     const keys = [
       'invitation.expiredTitle', 'invitation.expiredDescription',
@@ -65,6 +76,8 @@ describe('i18n resources', () => {
       'invitation.memberAlreadyDescription',
       'organization.invitationState.pending', 'organization.invitationState.accepted',
       'organization.invitationState.expired', 'organization.invitationState.revoked',
+      'organization.emailSentNotice', 'organization.emailFailedNotice', 'organization.emailQueuedNotice',
+      'organization.deliveryState.sent', 'organization.deliveryState.failed', 'organization.deliveryState.queued',
     ];
     for (const language of ['zh-CN', 'en']) {
       for (const key of keys) {
@@ -73,10 +86,14 @@ describe('i18n resources', () => {
     }
 
     await i18n.changeLanguage('en');
-    expect(i18n.t('organization.deliveryNotice')).toContain('not enabled');
+    expect(i18n.t('organization.emailQueuedNotice')).toContain('no email delivery');
+    expect(i18n.t('organization.emailSentNotice', { email: 'a***@corp.com' })).toBe(
+      'We emailed the invitation to a***@corp.com.',
+    );
 
     await i18n.changeLanguage('zh-CN');
-    expect(i18n.t('organization.deliveryNotice')).toBe('邮件通知暂未开通，请把链接直接发给对方。');
+    expect(i18n.t('organization.emailFailedNotice')).toBe('邮件发送失败，请把下面的链接直接发给对方。');
+    expect(i18n.t('organization.deliveryState.queued')).toBe('未通过邮件投递');
   });
 
   it('defines every static translation key used by product components', () => {
