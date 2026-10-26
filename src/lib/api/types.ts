@@ -213,6 +213,20 @@ export interface TaskNodeComment {
   updated_at: string;
 }
 
+export interface TaskCommentAuthor {
+  id: string;
+  name: string;
+  avatar_uri: string | null;
+}
+
+export interface TaskNodeCommentWithAuthor extends TaskNodeComment {
+  developer_profile: TaskCommentAuthor;
+}
+
+export interface TaskNodeCommentsBatch {
+  items: Array<{ node_ref: string; comments: TaskNodeCommentWithAuthor[] }>;
+}
+
 export interface TaskGraphVersionPayload {
   schema_version: 'task-graph-version/v1';
   graph: {
@@ -264,6 +278,7 @@ export interface DeliveryRequestChange {
 }
 
 export interface DeliveryRequestWorkspace {
+  request: DeliveryRequest;
   current: DeliveryRequestVersion;
   published: DeliveryRequestVersion;
   change: DeliveryRequestChange | null;

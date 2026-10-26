@@ -11,7 +11,7 @@ import type {
   TaskExecutionDocument,
   TaskGraphDocument,
   TaskGroup as ApiTaskGroup,
-  TaskNodeComment as ApiTaskNodeComment,
+  TaskNodeCommentWithAuthor as ApiTaskNodeCommentWithAuthor,
   DeliveryRequest as ApiDeliveryRequest,
   DeliveryRequestListItem as ApiDeliveryRequestListItem,
 } from './types';
@@ -146,17 +146,15 @@ export function mapDeveloperProfile(profile: ApiDeveloperProfile): DeveloperProf
 }
 
 export function mapTaskComments(
-  comments: ApiTaskNodeComment[],
+  comments: ApiTaskNodeCommentWithAuthor[],
   requestId: string,
-  developers: DeveloperProfile[],
 ): TaskComment[] {
-  const developerNames = new Map(developers.map((developer) => [developer.id, developer.name]));
   return comments.map((comment) => ({
     id: comment.id,
     requestId,
     nodeRef: comment.node_ref,
     developerProfileId: comment.developer_profile_id,
-    author: developerNames.get(comment.developer_profile_id) ?? '',
+    author: comment.developer_profile.name,
     content: comment.content,
     createdAt: comment.created_at,
   }));

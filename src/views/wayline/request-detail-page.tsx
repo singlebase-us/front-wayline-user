@@ -31,12 +31,13 @@ export default function RequestDetailPage() {
   const { t, i18n } = useTranslation();
   const { requestId = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { requests, groups, graphs, executions, developers, comments, versions, changes, updateRequestContent, restoreGraphVersion, loadRequestDetails, loadVersion } = useWorkbench();
+  const { requests, groups, graphs, executions, developers, comments, versions, changes, updateRequestContent, restoreGraphVersion, loadRequestDetails, loadNodeComments, loadVersion } = useWorkbench();
   const request = requests.find((item) => item.id === requestId);
   const graph = graphs.find((item) => item.requestId === requestId);
   const [tab, setTab] = useState<Tab>('graph');
   const view: GraphView = searchParams.get('snapshot') === 'true' ? 'snapshot' : 'published';
   const [selectedRef, setSelectedRef] = useState(graph?.nodes[0]?.ref ?? '');
+  const [commentsStatus, setCommentsStatus] = useState<'loading' | 'ready' | 'error'>('ready');
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [contentOpen, setContentOpen] = useState(false);
@@ -131,6 +132,16 @@ export default function RequestDetailPage() {
   const nodeComments = view === 'published'
     ? comments.filter((item) => item.requestId === requestId && item.nodeRef === selectedRef)
     : [];
+  // 沟通记录面板只出现在有执行态的选中节点上，因此其余情况不必发起请求。
+  useEffect(() => {
+    if (!selectedExecution || !selectedRef) return;
+    let active = true;
+    setCommentsStatus('loading');
+    void loadNodeComments(requestId, selectedRef)
+      .then(() => { if (active) setCommentsStatus('ready'); })
+      .catch(() => { if (active) setCommentsStatus('error'); });
+    return () => { active = false; };
+  }, [loadNodeComments, requestId, selectedExecution, selectedRef]);
 
   const progress = useMemo(() => {
     if (!graph?.nodes.length) return 0;
@@ -217,7 +228,7 @@ export default function RequestDetailPage() {
               </>
             )}
           </section>
-          {hasGraph && selectedNode && <NodeInspector node={selectedNode} execution={selectedExecution} developers={developers} comments={nodeComments} />}
+          {hasGraph && selectedNode && <NodeInspector node={selectedNode} execution={selectedExecution} developers={developers} comments={nodeComments} commentsStatus={commentsStatus} commentCount={graph?.nodes.find((item) => item.ref === selectedRef)?.commentCount ?? 0} />}
         </div>
       )}
       {tab === 'activity' && <ActivityTimeline graph={graph} executions={executions} />}
@@ -227,17 +238,18 @@ export default function RequestDetailPage() {
   );
 }
 
-function NodeInspector({ node, execution, developers, comments }: {
-  node: InspectableNode; execution?: ReturnType<typeof useWorkbench>['executions'][number]; developers: ReturnType<typeof useWorkbench>['developers']; comments: ReturnType<typeof useWorkbench>['comments'];
+function NodeInspector({ node, execution, developers, comments, commentsStatus, commentCount }: {
+  node: InspectableNode; execution?: ReturnType<typeof useWorkbench>['executions'][number]; developers: ReturnType<typeof useWorkbench>['developers']; comments: ReturnType<typeof useWorkbench>['comments']; commentsStatus: 'loading' | 'ready' | 'error'; commentCount: number;
 }) {
   const { t, i18n } = useTranslation();
   const assignees = developers.filter((item) => execution?.assigneeIds.includes(item.id));
+  const shownCommentCount = commentsStatus === 'ready' ? comments.length : commentCount;
   return (
     <aside className="wl-node-inspector">
       <div className="wl-eyebrow">{t('requestDetail.nodeLabel')}</div><h2>{t(`mock.nodes.${node.ref}.title`, { defaultValue: node.title })}</h2><p>{t(`mock.nodes.${node.ref}.description`, { defaultValue: node.description })}</p>
       <dl className="wl-node-facts"><div><dt>{t('requestDetail.status')}</dt><dd>{execution ? <StatusMark status={execution.status} /> : '—'}</dd></div><div><dt>{t('requestDetail.priority')}</dt><dd>{execution ? t(`priority.${execution.priority}`) : '—'}</dd></div><div><dt>{t('requestDetail.estimate')}</dt><dd>{formatDuration(node.estimatedMinutes, t('estimate.pending'))} · {node.estimateSource === 'ai' ? t('estimate.ai') : node.estimateSource === 'manual' ? t('estimate.manual') : '—'}</dd></div><div><dt>{t('requestDetail.plannedStart')}</dt><dd>{execution?.plannedStartAt ? formatDateTime(execution.plannedStartAt, i18n.resolvedLanguage) : t('requestDetail.unscheduled')}</dd></div></dl>
       {execution && <div className="wl-assignees"><span>{t('requestDetail.assignees')}</span>{assignees.length ? assignees.map((person) => <div key={person.id}><i>{person.initials}</i><span><strong>{person.name}</strong><small>{person.role}</small></span></div>) : <p>{t('requestDetail.unassigned')}</p>}</div>}
-      {execution && <div className="wl-comments"><div className="wl-comments__heading"><span><MessageSquare />{t('requestDetail.comments')}</span><em>{comments.length}</em></div><p className="wl-comments__readonly">{t('requestDetail.commentsReadonly')}</p>{comments.map((item) => <article key={item.id}><header><strong>{item.author || t('requestDetail.deliveryTeam')}</strong><time>{formatDateTime(item.createdAt, i18n.resolvedLanguage)}</time></header><p>{t(`mock.comments.${item.id}`, { defaultValue: item.content })}</p></article>)}{comments.length === 0 && <p className="wl-muted">{t('requestDetail.noComments')}</p>}</div>}
+      {execution && <div className="wl-comments"><div className="wl-comments__heading"><span><MessageSquare />{t('requestDetail.comments')}</span><em>{shownCommentCount}</em></div><p className="wl-comments__readonly">{t('requestDetail.commentsReadonly')}</p>{comments.map((item) => <article key={item.id}><header><strong>{item.author || t('requestDetail.deliveryTeam')}</strong><time>{formatDateTime(item.createdAt, i18n.resolvedLanguage)}</time></header><p>{t(`mock.comments.${item.id}`, { defaultValue: item.content })}</p></article>)}{commentsStatus === 'loading' && <p className="wl-muted">{t('requestDetail.commentsLoading')}</p>}{commentsStatus === 'error' && <p className="wl-muted">{t('common.requestFailed')}</p>}{commentsStatus === 'ready' && comments.length === 0 && <p className="wl-muted">{t('requestDetail.noComments')}</p>}</div>}
     </aside>
   );
 }

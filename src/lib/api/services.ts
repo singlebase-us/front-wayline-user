@@ -29,7 +29,7 @@ import type {
   TaskGraphDocument,
   TaskGraphVersionPayload,
   TaskGroup,
-  TaskNodeComment,
+  TaskNodeCommentsBatch,
 } from './types';
 
 const userBase = '/user/api/v1/user';
@@ -173,10 +173,11 @@ export const taskExecutionsApi = {
 };
 
 export const taskCommentsApi = {
-  list: (id: string, nodeRef: string, query: PageQuery = {}) =>
-    dataOf<CursorPage<TaskNodeComment>>(
-      apiClient.get(`${hubBase}/delivery-requests/${id}/task-graph/nodes/${encodeURIComponent(nodeRef)}/comments`, {
-        params: compactParams(query),
+  /** 一次拉取多个节点的评论；评论作者随响应内嵌返回，无需再回查开发者资料。 */
+  listByNodes: (id: string, nodeRefs: string[]) =>
+    dataOf<TaskNodeCommentsBatch>(
+      apiClient.get(`${hubBase}/delivery-requests/${id}/task-graph/comments`, {
+        params: { node_refs: nodeRefs.join(',') },
       }),
     ),
 };

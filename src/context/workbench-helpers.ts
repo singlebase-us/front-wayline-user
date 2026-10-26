@@ -1,4 +1,4 @@
-import type { DeliveryRequest, DeliveryStatus, TaskGroup } from '@/domain/workbench';
+import type { DeliveryRequest, DeliveryStatus, TaskComment, TaskGroup } from '@/domain/workbench';
 
 export interface SingleFlightRef<T> {
   current: Promise<T> | null;
@@ -118,4 +118,31 @@ export function rollbackRequestGroupMove(
   return requests.map((request) => request.id === previous.id && request.taskGroupId === optimisticGroupId
     ? previous
     : request);
+}
+
+function nodeCommentPrefix(requestId: string): string {
+  return `${requestId}:`;
+}
+
+export function nodeCommentCacheKey(requestId: string, nodeRef: string): string {
+  return `${nodeCommentPrefix(requestId)}${nodeRef}`;
+}
+
+/** 节点评论按需求失效：重新加载某个需求详情时，其他需求已看过的节点仍保留缓存。 */
+export function retainNodeCommentCacheKeys(keys: Iterable<string>, requestId: string): string[] {
+  const prefix = nodeCommentPrefix(requestId);
+  return [...keys].filter((key) => !key.startsWith(prefix));
+}
+
+/** 用最新取回的节点评论替换该节点的旧记录，其他需求的沟通记录保持不动。 */
+export function mergeNodeComments(
+  comments: TaskComment[],
+  requestId: string,
+  nodeRef: string,
+  fetched: TaskComment[],
+): TaskComment[] {
+  return [
+    ...comments.filter((item) => !(item.requestId === requestId && item.nodeRef === nodeRef)),
+    ...fetched,
+  ];
 }

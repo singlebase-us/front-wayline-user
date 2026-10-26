@@ -9,7 +9,7 @@ export function streamTaskGraphRuntime<Graph, Executions>({
   executions: Promise<Executions>;
   onGraph: (graph: Graph) => void;
   onExecutions: (executions: Executions) => void;
-  loadSupplementary: (runtime: { graph: Graph; executions: Executions }) => Promise<void>;
+  loadSupplementary: (executions: Executions) => Promise<void>;
 }): {
   core: Promise<{ graph: Graph; executions: Executions }>;
   supplementary: Promise<void>;
@@ -26,8 +26,8 @@ export function streamTaskGraphRuntime<Graph, Executions>({
     graph: resolvedGraph,
     executions: resolvedExecutions,
   }));
-  return {
-    core,
-    supplementary: core.then(loadSupplementary),
-  };
+  // 补充数据只用到执行态，因此不必等任务图返回，早一个往返就能发出去。
+  const executionSupplement = publishedExecutions.then(loadSupplementary);
+  const supplementary = Promise.all([core, executionSupplement]).then(() => undefined);
+  return { core, supplementary };
 }

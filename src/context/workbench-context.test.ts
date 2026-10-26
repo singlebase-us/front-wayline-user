@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildInviteUrl, filterRequests, moveRequestToGroup, reorderTaskGroups, rollbackRequestGroupMove, runKeyedSingleFlight, runSingleFlight, shouldResetRequestDetails } from './workbench-helpers';
+import type { TaskComment } from '@/domain/workbench';
+import { buildInviteUrl, filterRequests, mergeNodeComments, moveRequestToGroup, nodeCommentCacheKey, reorderTaskGroups, retainNodeCommentCacheKeys, rollbackRequestGroupMove, runKeyedSingleFlight, runSingleFlight, shouldResetRequestDetails } from './workbench-helpers';
 import { mockGroups, mockRequests } from '@/mock/workbench-data';
 
 describe('buildInviteUrl', () => {
@@ -149,5 +150,45 @@ describe('runKeyedSingleFlight', () => {
 
     await expect(refreshed).resolves.toBe('fresh graph');
     expect(operation).toHaveBeenCalledTimes(2);
+  });
+});
+
+function comment(id: string, requestId: string, nodeRef: string): TaskComment {
+  return {
+    id,
+    requestId,
+    nodeRef,
+    developerProfileId: `dev-${id}`,
+    author: 'Ada',
+    content: `comment ${id}`,
+    createdAt: '2026-10-27T00:00:00Z',
+  };
+}
+
+describe('node comment lazy loading', () => {
+  it('scopes the cache key to the request so identical node refs do not collide', () => {
+    expect(nodeCommentCacheKey('request-1', 'n_backend')).toBe('request-1:n_backend');
+    expect(nodeCommentCacheKey('request-1', 'n_backend')).not.toBe(nodeCommentCacheKey('request-2', 'n_backend'));
+  });
+
+  it('invalidates only the reloaded request when dropping cached nodes', () => {
+    const cached = [
+      nodeCommentCacheKey('request-1', 'n_backend'),
+      nodeCommentCacheKey('request-1', 'n_frontend'),
+      nodeCommentCacheKey('request-2', 'n_backend'),
+    ];
+    expect(retainNodeCommentCacheKeys(cached, 'request-1'))
+      .toEqual([nodeCommentCacheKey('request-2', 'n_backend')]);
+  });
+
+  it('replaces the visited node while keeping other nodes and other requests', () => {
+    const existing = [
+      comment('c1', 'request-1', 'n_backend'),
+      comment('c2', 'request-1', 'n_frontend'),
+      comment('c3', 'request-2', 'n_backend'),
+    ];
+
+    const result = mergeNodeComments(existing, 'request-1', 'n_backend', [comment('c9', 'request-1', 'n_backend')]);
+    expect(result.map((item) => item.id)).toEqual(['c2', 'c3', 'c9']);
   });
 });

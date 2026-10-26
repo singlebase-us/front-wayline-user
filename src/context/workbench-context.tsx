@@ -53,7 +53,7 @@ import {
 } from '@/lib/api/mappers';
 import { ensureAuthenticated } from '@/lib/api/client';
 import { useAuthStore } from '@/stores/auth-store';
-import { buildInviteUrl, moveRequestToGroup, reorderTaskGroups, rollbackRequestGroupMove, runKeyedSingleFlight, runSingleFlight, shouldResetRequestDetails } from './workbench-helpers';
+import { buildInviteUrl, mergeNodeComments, moveRequestToGroup, nodeCommentCacheKey, reorderTaskGroups, retainNodeCommentCacheKeys, rollbackRequestGroupMove, runKeyedSingleFlight, runSingleFlight, shouldResetRequestDetails } from './workbench-helpers';
 import { streamTaskGraphRuntime } from './request-detail-loader';
 
 interface SignUpInput {
@@ -109,6 +109,7 @@ interface WorkbenchContextValue {
   deleteGroup: (id: string) => Promise<void>;
   reorderGroups: (sourceId: string, targetId: string, position: 'before' | 'after') => void;
   loadRequestDetails: (requestId: string) => Promise<void>;
+  loadNodeComments: (requestId: string, nodeRef: string) => Promise<void>;
   loadVersion: (requestId: string, versionId: string) => Promise<DeliveryVersion | null>;
   loadReview: (requestId: string, changeId: string) => Promise<void>;
   acquireGraphLease: (requestId: string) => Promise<DeliveryRequestEditLease>;
@@ -199,9 +200,13 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [reviewDiff, setReviewDiff] = useState<ReviewDiff>(emptyReviewDiff);
   const resourceOrganizationId = useRef<string | null>(null);
   const requestDetailRequests = useRef(new Map<string, Promise<void>>());
+  const nodeCommentRequests = useRef(new Map<string, Promise<void>>());
+  const loadedNodeComments = useRef(new Set<string>());
+  const developerIndex = useRef(new Map<string, DeveloperProfile>());
   const versionRequests = useRef(new Map<string, Promise<DeliveryVersion>>());
   const versionCache = useRef(new Map<string, DeliveryVersion>());
   const detailResourceRequestId = useRef<string | null>(null);
+  const detailsGeneration = useRef(0);
   const createOrganizationRequest = useRef<Promise<void> | null>(null);
   const createDeliveryRequest = useRef<Promise<DeliveryRequest> | null>(null);
   const updateRequestContentRequests = useRef(new Map<string, Promise<DeliveryRequest>>());
@@ -218,10 +223,21 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setGraphs([]);
     setExecutions([]);
     setComments([]);
+    setDevelopers([]);
     setVersions([]);
     setChanges([]);
     detailResourceRequestId.current = null;
+    detailsGeneration.current += 1;
+    developerIndex.current.clear();
+    loadedNodeComments.current.clear();
+    nodeCommentRequests.current.clear();
     requestDetailRequests.current.clear();
+  }, []);
+
+  const registerDevelopers = useCallback((incoming: DeveloperProfile[]) => {
+    if (!incoming.length) return;
+    incoming.forEach((item) => { developerIndex.current.set(item.id, item); });
+    setDevelopers([...developerIndex.current.values()]);
   }, []);
 
   const resetOrganizationAccess = useCallback(() => {
@@ -289,11 +305,11 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       }
       try {
         await ensureAuthenticated();
-        const identity = await profileApi.me();
+        // 身份和组织列表互不依赖，并发取回，首屏少一个完整往返。
+        const [identity] = await Promise.all([profileApi.me(), loadOrganizations()]);
         if (!active) return;
         useAuthStore.getState().setUser(identity);
         setUser(mapHubUser(identity));
-        await loadOrganizations();
       } catch {
         useAuthStore.getState().clear();
         if (active) setUser(null);
@@ -314,12 +330,10 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   }, [currentOrganizationId, loadOrganizationResources, ready, user]);
 
   const loadRequestDetails = useCallback((requestId: string): Promise<void> => {
-    if (detailResourceRequestId.current !== requestId) {
-      setExecutions([]);
-      setDevelopers([]);
-      setComments([]);
-    }
+    if (detailResourceRequestId.current !== requestId) setExecutions([]);
     detailResourceRequestId.current = requestId;
+    // 沟通记录允许按节点缓存，但每次重新加载需求详情都要作废该需求下的缓存，避免展示旧对话。
+    loadedNodeComments.current = new Set(retainNodeCommentCacheKeys(loadedNodeComments.current, requestId));
     return runKeyedSingleFlight(requestDetailRequests.current, requestId, async () => {
       const runtime = streamTaskGraphRuntime({
         graph: taskGraphsApi.get(requestId).then(mapTaskGraph),
@@ -332,43 +346,15 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         onExecutions: (mapped) => {
           if (detailResourceRequestId.current === requestId) setExecutions(mapped);
         },
-        loadSupplementary: async ({ graph, executions: mappedExecutions }) => {
-          const assigneeIds = [...new Set(mappedExecutions.flatMap((item) => item.assigneeIds))];
-          const assigneeDevelopersPromise = assigneeIds.length
-            ? developersApi.batchGet(assigneeIds).then((items) => {
-                const mapped = items.map(mapDeveloperProfile);
-                if (detailResourceRequestId.current === requestId) setDevelopers(mapped);
-                return mapped;
-              })
-            : Promise.resolve([]);
-          const commentPagesPromise = Promise.all(
-            graph.nodes.map(async (node) => ({
-              nodeRef: node.ref,
-              page: await collectPages((query) => taskCommentsApi.list(requestId, node.ref, query)),
-            })),
-          );
-          const [assigneeDevelopers, commentPages] = await Promise.all([
-            assigneeDevelopersPromise,
-            commentPagesPromise,
-          ]);
-
-          const rawComments = commentPages.flatMap(({ page }) => page);
-          const knownDeveloperIds = new Set(assigneeDevelopers.map((item) => item.id));
-          const commenterIds = [...new Set(rawComments
-            .map((comment) => comment.developer_profile_id)
-            .filter((id) => !knownDeveloperIds.has(id)))];
-          const commenterDevelopers = commenterIds.length
-            ? (await developersApi.batchGet(commenterIds)).map(mapDeveloperProfile)
-            : [];
-          const mappedDevelopers = [...assigneeDevelopers, ...commenterDevelopers];
-          if (detailResourceRequestId.current !== requestId) return;
-          setDevelopers(mappedDevelopers);
-          setComments(mapTaskComments(rawComments, requestId, mappedDevelopers));
+        loadSupplementary: async (mappedExecutions) => {
+          const unknownIds = [...new Set(mappedExecutions.flatMap((item) => item.assigneeIds))]
+            .filter((id) => !developerIndex.current.has(id));
+          if (!unknownIds.length) return;
+          registerDevelopers((await developersApi.batchGet(unknownIds)).map(mapDeveloperProfile));
         },
       });
       void runtime.supplementary.catch(() => undefined);
-      const [requestDocument, , workspace, versionPage, changePage] = await Promise.all([
-        deliveryRequestsApi.get(requestId),
+      const [, workspace, versionPage, changePage] = await Promise.all([
         runtime.core,
         deliveryWorkflowApi.workspace(requestId),
         collectPages((query) => deliveryWorkflowApi.listVersions(requestId, query)),
@@ -381,7 +367,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       const mappedChanges = changePage.map(mapDeliveryChange);
       const workspaceChange = workspace.change ? mapDeliveryChange(workspace.change) : null;
       setRequests((items) => upsertById(items, {
-        ...mapDeliveryRequest(requestDocument),
+        ...mapDeliveryRequest(workspace.request),
         openChange: workspaceChange ? openChangeSummary(workspaceChange) : null,
       }));
       setVersions((items) => [
@@ -392,6 +378,24 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         ...items.filter((item) => item.requestId !== requestId),
         ...mappedChanges,
       ]);
+    });
+  }, [registerDevelopers]);
+
+  /** 沟通记录只在选中的任务节点上展示，因此按节点取一次并缓存，不再随任务图全量扇出。 */
+  const loadNodeComments = useCallback((requestId: string, nodeRef: string): Promise<void> => {
+    const cacheKey = nodeCommentCacheKey(requestId, nodeRef);
+    if (loadedNodeComments.current.has(cacheKey)) return Promise.resolve();
+    return runKeyedSingleFlight(nodeCommentRequests.current, cacheKey, async () => {
+      const generation = detailsGeneration.current;
+      const batch = await taskCommentsApi.listByNodes(requestId, [nodeRef]);
+      if (detailsGeneration.current !== generation) return;
+      loadedNodeComments.current.add(cacheKey);
+      setComments((items) => mergeNodeComments(
+        items,
+        requestId,
+        nodeRef,
+        mapTaskComments(batch.items.flatMap((group) => group.comments), requestId),
+      ));
     });
   }, []);
 
@@ -480,8 +484,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const acceptInvitation = useCallback(async (token: string) => {
     const accepted = await invitationsApi.accept(token);
     // 新成员必须先出现在 organizations 里，否则 WorkspaceRoute 会把他踢回 /onboarding。
-    const result = (await collectPages((query) => organizationsApi.list(query))).map(mapOrganization);
-    setOrganizations(result);
+    // 邀请只多出一个组织，按 ID 取回即可，不必重铺整个分页。
+    const organization = mapOrganization(await organizationsApi.get(accepted.organization_id));
+    setOrganizations((items) => upsertById(items, organization));
     resetOrganizationAccess();
     setCurrentOrganizationId(accepted.organization_id);
     localStorage.setItem(organizationStorageKey, accepted.organization_id);
@@ -631,6 +636,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setGroups((items) => reorderTaskGroups(items, currentOrganization.id, sourceId, targetId, position));
     },
     loadRequestDetails,
+    loadNodeComments,
     loadVersion,
     loadReview,
     acquireGraphLease: deliveryWorkflowApi.acquireLease,
@@ -751,6 +757,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     loadOrganizationResources,
     loadOrganizations,
     loadRequestDetails,
+    loadNodeComments,
     loadVersion,
     loadReview,
     members,

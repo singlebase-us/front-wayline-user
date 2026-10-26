@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mapDeliveryRequestListItem, mapDeveloperProfile, mapOrganizationInvitation, mapOrganizationMember, mapReviewDiff, mapTaskComments, mapTaskGraph } from './mappers';
-import type { CreatedOrganizationInvitation, DeliveryRequestListItem, DeliveryRequestVersionDiff, DeveloperProfile, OrganizationInvitation, TaskGraphDocument, TaskNodeComment } from './types';
+import type { CreatedOrganizationInvitation, DeliveryRequestListItem, DeliveryRequestVersionDiff, DeveloperProfile, OrganizationInvitation, TaskGraphDocument, TaskNodeCommentWithAuthor } from './types';
 
 const profile: DeveloperProfile = {
   id: 'developer-1',
@@ -13,10 +13,11 @@ const profile: DeveloperProfile = {
   updated_at: '2026-10-22T10:00:00.000Z',
 };
 
-const comment: TaskNodeComment = {
+const comment: TaskNodeCommentWithAuthor = {
   id: 'comment-1',
   node_ref: 'n_ABCDEF',
   developer_profile_id: profile.id,
+  developer_profile: { id: profile.id, name: profile.name, avatar_uri: null },
   content: 'Implementation is ready for review.',
   created_at: '2026-10-22T11:00:00.000Z',
   updated_at: '2026-10-22T11:00:00.000Z',
@@ -27,19 +28,14 @@ describe('API mappers', () => {
     expect(mapDeveloperProfile(profile).role).toBe('TypeScript');
   });
 
-  it('resolves comment authors through developer_profile_id', () => {
-    const developer = mapDeveloperProfile(profile);
-    const [mapped] = mapTaskComments([comment], 'request-1', [developer]);
+  it('reads the comment author embedded in the batched response', () => {
+    const [mapped] = mapTaskComments([comment], 'request-1');
 
     expect(mapped).toMatchObject({
       developerProfileId: profile.id,
       author: 'Mira Chen',
       nodeRef: 'n_ABCDEF',
     });
-  });
-
-  it('leaves a missing profile name empty for the localized delivery-team fallback', () => {
-    expect(mapTaskComments([comment], 'request-1', [])[0]?.author).toBe('');
   });
 
   it('maps the open approval summary returned by the request list', () => {

@@ -7,11 +7,14 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+function flush() {
+  return new Promise((resolve) => { setTimeout(resolve, 0); });
+}
+
 describe('streamTaskGraphRuntime', () => {
-  it('publishes execution as soon as it resolves without waiting for graph supplements', async () => {
+  it('starts supplements from executions without waiting for the graph', async () => {
     const graph = deferred<{ id: string }>();
     const executions = deferred<Array<{ nodeRef: string }>>();
-    const supplements = deferred<void>();
     const published: string[] = [];
 
     const runtime = streamTaskGraphRuntime({
@@ -19,21 +22,40 @@ describe('streamTaskGraphRuntime', () => {
       executions: executions.promise,
       onGraph: () => published.push('graph'),
       onExecutions: () => published.push('executions'),
-      loadSupplementary: async () => {
-        published.push('supplementary-started');
-        await supplements.promise;
+      loadSupplementary: async (resolved) => {
+        published.push(`supplementary:${resolved.map((item) => item.nodeRef).join(',')}`);
       },
     });
 
     executions.resolve([{ nodeRef: 'n_TASK' }]);
-    await Promise.resolve();
-    expect(published).toEqual(['executions']);
+    await flush();
+    expect(published).toEqual(['executions', 'supplementary:n_TASK']);
 
     graph.resolve({ id: 'request-1' });
-    await runtime.core;
-    expect(published).toEqual(['executions', 'graph', 'supplementary-started']);
-
-    supplements.resolve();
     await runtime.supplementary;
+    expect(published).toEqual(['executions', 'supplementary:n_TASK', 'graph']);
+  });
+
+  it('does not resolve supplementary until the graph settles too', async () => {
+    const graph = deferred<{ id: string }>();
+    const executions = deferred<Array<{ nodeRef: string }>>();
+    let supplementaryDone = false;
+
+    const runtime = streamTaskGraphRuntime({
+      graph: graph.promise,
+      executions: executions.promise,
+      onGraph: () => undefined,
+      onExecutions: () => undefined,
+      loadSupplementary: async () => undefined,
+    });
+    void runtime.supplementary.then(() => { supplementaryDone = true; });
+
+    executions.resolve([{ nodeRef: 'n_TASK' }]);
+    await flush();
+    expect(supplementaryDone).toBe(false);
+
+    graph.resolve({ id: 'request-1' });
+    await runtime.supplementary;
+    expect(supplementaryDone).toBe(true);
   });
 });
