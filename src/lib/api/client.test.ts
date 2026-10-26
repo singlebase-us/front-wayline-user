@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AxiosError } from 'axios';
 import type { AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import type { AuthResponse } from './types';
 
@@ -53,5 +54,30 @@ describe('authenticated API client', () => {
     const request = captured as unknown as InternalAxiosRequestConfig;
     expect(request.headers.Authorization).toBe('Bearer access-token');
     expect(request.headers.Accept).toBe('application/json');
+  });
+
+  it('reports an expired reset link as its own failure instead of refreshing and redirecting', async () => {
+    const { apiClient } = await import('./client');
+    const { normalizeApiError } = await import('./errors');
+    const requested: string[] = [];
+    apiClient.defaults.adapter = async (config): Promise<AxiosResponse> => {
+      requested.push(config.url as string);
+      const response: AxiosResponse = {
+        data: { code: 410017, message: 'invalid or expired password reset link', data: null },
+        status: 401,
+        statusText: 'Unauthorized',
+        headers: {},
+        config,
+      };
+      throw new AxiosError('unauthorized', 'ERR_BAD_REQUEST', config, {}, response);
+    };
+
+    const error = await apiClient.post('/user/api/v1/user/password/reset', {
+      token: 'used-token',
+      password: 'new-secret',
+    }).then(() => null, normalizeApiError);
+
+    expect(error?.code).toBe(410017);
+    expect(requested).toEqual(['/user/api/v1/user/password/reset']);
   });
 });

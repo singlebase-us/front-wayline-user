@@ -11,6 +11,8 @@ const AppShell = Loadable(lazy(() => import('@/layouts/wayline/app-shell')));
 const AuthLayout = Loadable(lazy(() => import('@/layouts/wayline/auth-layout')));
 const SignInPage = Loadable(lazy(() => import('@/views/wayline/sign-in-page')));
 const SignUpPage = Loadable(lazy(() => import('@/views/wayline/sign-up-page')));
+const ForgotPasswordPage = Loadable(lazy(() => import('@/views/wayline/forgot-password-page')));
+const ResetPasswordPage = Loadable(lazy(() => import('@/views/wayline/reset-password-page')));
 const OAuthCallbackPage = Loadable(lazy(() => import('@/views/wayline/oauth-callback-page')));
 const DeviceActivationPage = Loadable(lazy(() => import('@/views/wayline/device-activation-page')));
 const InvitationAcceptPage = Loadable(lazy(() => import('@/views/wayline/invitation-accept-page')));
@@ -73,8 +75,14 @@ const router = createBrowserRouter([
           children: [
             { path: '/sign-in', element: <SignInPage /> },
             { path: '/sign-up', element: <SignUpPage /> },
+            { path: '/forgot-password', element: <ForgotPasswordPage /> },
           ],
         }],
+      },
+      {
+        // 重置链接常常由仍然登录的浏览器点开，因此不套 PublicOnlyRoute，免得把人直接送回工作台。
+        element: <AuthLayout />,
+        children: [{ path: '/reset-password', element: <ResetPasswordPage /> }],
       },
       { path: '/oauth/github/callback', element: <OAuthCallbackPage /> },
       // 受邀者可能还没有账号，因此这条路由既不过 AuthenticatedRoute 也不过 WorkspaceRoute。

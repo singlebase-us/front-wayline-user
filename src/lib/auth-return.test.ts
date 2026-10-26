@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { returnToFromSearch, safeReturnTo, signInPath, signUpPath } from './auth-return';
+import { forgotPasswordPath, returnToFromSearch, safeReturnTo, signInPath, signUpPath } from './auth-return';
 
 describe('authentication return paths', () => {
   it('keeps local paths including a device authorization code', () => {
@@ -23,5 +23,12 @@ describe('authentication return paths', () => {
     expect(signInPath(path)).toBe(`/sign-in?return_to=${encodeURIComponent(path)}`);
     expect(signUpPath(path)).toBe(`/sign-up?return_to=${encodeURIComponent(path)}`);
     expect(signUpPath('/')).toBe('/sign-up');
+  });
+
+  it('carries the return path into the password recovery flow', () => {
+    const path = '/invite?token=0123456789abcdef0123456789abcdef';
+    expect(forgotPasswordPath(path)).toBe(`/forgot-password?return_to=${encodeURIComponent(path)}`);
+    expect(forgotPasswordPath('/')).toBe('/forgot-password');
+    expect(forgotPasswordPath('https://example.com')).toBe('/forgot-password');
   });
 });

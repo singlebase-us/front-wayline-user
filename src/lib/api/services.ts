@@ -58,6 +58,13 @@ export const authApi = {
     dataOf<{ revoked: true }>(apiClient.post(`${userBase}/logout`, { refresh_token: refreshToken })),
 };
 
+export const passwordApi = {
+  forgot: (input: { email: string }) =>
+    dataOf<{ accepted: true }>(apiClient.post(`${userBase}/password/forgot`, input)),
+  reset: (input: { token: string; password: string }) =>
+    dataOf<{ reset: true }>(apiClient.post(`${userBase}/password/reset`, input)),
+};
+
 export const cliDeviceAuthApi = {
   inspect: (userCode: string) =>
     dataOf<InspectedCliDeviceAuthorization>(

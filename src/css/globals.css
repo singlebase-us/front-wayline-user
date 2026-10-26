@@ -109,6 +109,7 @@ a { color: inherit; text-decoration: none; }
 .wl-field { display: flex; flex-direction: column; gap: 7px; font-size: 13px; }
 .wl-field > span { color: #d9d9d9; }
 .wl-field small { color: #7e7e7e; font-size: 11px; }
+.wl-field .wl-help-link { align-self: flex-end; font-size: 11px; }
 .wl-auth-divider { display: flex; align-items: center; gap: 12px; margin: 26px 0; color: #606060; font-size: 11px; text-transform: uppercase; }
 .wl-auth-divider::before, .wl-auth-divider::after { height: 1px; flex: 1; background: #202020; content: ''; }
 .wl-social-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

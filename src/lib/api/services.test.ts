@@ -206,6 +206,32 @@ describe('Hub User API services', () => {
     expect(JSON.parse(requests[1].data as string)).toEqual({ token: '0123456789abcdef0123456789abcdef' });
   });
 
+  it('sends password reset traffic to the anonymous User API endpoints', async () => {
+    const { apiClient } = await import('./client');
+    const { passwordApi } = await import('./services');
+    const requests: InternalAxiosRequestConfig[] = [];
+    apiClient.defaults.adapter = async (config): Promise<AxiosResponse> => {
+      requests.push(config);
+      return {
+        data: { code: 0, message: 'ok', data: { accepted: true } },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    };
+
+    await passwordApi.forgot({ email: 'alice@example.com' });
+    await passwordApi.reset({ token: 'reset-token', password: 'new-secret' });
+
+    expect(JSON.parse(requests[0].data as string)).toEqual({ email: 'alice@example.com' });
+    expect(requests.map(({ url }) => url)).toEqual([
+      '/user/api/v1/user/password/forgot',
+      '/user/api/v1/user/password/reset',
+    ]);
+    expect(JSON.parse(requests[1].data as string)).toEqual({ token: 'reset-token', password: 'new-secret' });
+  });
+
   it('inspects and decides CLI device authorization through the User API', async () => {
     const { apiClient } = await import('./client');
     const { cliDeviceAuthApi } = await import('./services');

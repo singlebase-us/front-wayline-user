@@ -18,16 +18,21 @@ export function returnToFromSearch(search: string): string {
   return safeReturnTo(new URLSearchParams(search).get('return_to'));
 }
 
-export function signInPath(returnTo: string): string {
+function authEntryPath(base: string, returnTo: string): string {
   const safePath = safeReturnTo(returnTo);
   return safePath === defaultReturnTo
-    ? '/sign-in'
-    : `/sign-in?return_to=${encodeURIComponent(safePath)}`;
+    ? base
+    : `${base}?return_to=${encodeURIComponent(safePath)}`;
+}
+
+export function signInPath(returnTo: string): string {
+  return authEntryPath('/sign-in', returnTo);
 }
 
 export function signUpPath(returnTo: string): string {
-  const safePath = safeReturnTo(returnTo);
-  return safePath === defaultReturnTo
-    ? '/sign-up'
-    : `/sign-up?return_to=${encodeURIComponent(safePath)}`;
+  return authEntryPath('/sign-up', returnTo);
+}
+
+export function forgotPasswordPath(returnTo: string): string {
+  return authEntryPath('/forgot-password', returnTo);
 }

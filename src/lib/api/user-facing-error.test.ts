@@ -36,4 +36,19 @@ describe('userFacingError', () => {
       '这个邮箱地址看起来不太对，请检查后重试。',
     );
   });
+
+  it('keeps password reset failures about the reset flow rather than the sign-in form', async () => {
+    await i18n.changeLanguage('zh-CN');
+    expect(userFacingError(new ApiError('too many password reset requests', 409, 410015), i18n.t)).toBe(
+      '刚刚已经发送过一次，请稍后再试。',
+    );
+    expect(userFacingError(new ApiError('password reset is unavailable', 503, 410016), i18n.t)).toBe(
+      '暂时无法发送重置邮件，请稍后再试。',
+    );
+
+    await i18n.changeLanguage('en');
+    expect(userFacingError(new ApiError('invalid or expired password reset link', 401, 410017), i18n.t)).toBe(
+      'This reset link is invalid or has expired.',
+    );
+  });
 });

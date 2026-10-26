@@ -15,6 +15,9 @@ const unauthenticatedPaths = [
   '/user/api/v1/user/oauth/google',
   '/user/api/v1/user/oauth/github',
   '/user/api/v1/user/token/refresh',
+  '/user/api/v1/user/password/forgot',
+  // 重置链接失效也是 401，必须直接展示文案，不能触发刷新并跳去登录页。
+  '/user/api/v1/user/password/reset',
 ];
 
 const bareClient = axios.create({ baseURL: apiBaseUrl, timeout: 30_000 });

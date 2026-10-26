@@ -10,7 +10,7 @@ import { useWorkbench } from '@/context/workbench-context';
 import { startGitHubOAuth } from '@/lib/oauth';
 import { requestGoogleCredential } from '@/lib/google-oauth';
 import { userFacingError } from '@/lib/api/user-facing-error';
-import { returnToFromSearch, signUpPath } from '@/lib/auth-return';
+import { forgotPasswordPath, returnToFromSearch, signUpPath } from '@/lib/auth-return';
 
 export default function SignInPage() {
   const { t } = useTranslation();
@@ -58,7 +58,11 @@ export default function SignInPage() {
       <p>{t('signIn.description')}</p>
       <form onSubmit={submit} className="wl-form-stack">
         <Field label={t('signIn.email')}><Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="email" /></Field>
-        <Field label={t('signIn.password')}><Input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required autoComplete="current-password" /></Field>
+        <div className="wl-field">
+          <span>{t('signIn.password')}</span>
+          <Input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required autoComplete="current-password" />
+          <Link className="wl-help-link" to={forgotPasswordPath(returnTo)}>{t('signIn.forgotPassword')}</Link>
+        </div>
         <Button className="wl-primary-button" type="submit" size="lg" disabled={submitting}>{submitting ? t('signIn.submitting') : t('signIn.submit')}</Button>
       </form>
       <div className="wl-auth-divider"><span>{t('signIn.divider')}</span></div>
