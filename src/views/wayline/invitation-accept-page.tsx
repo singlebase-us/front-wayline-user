@@ -24,6 +24,11 @@ function invitationError(error: unknown, t: TFunction): string {
   return userFacingError(error, t);
 }
 
+type InvitationPreviewState =
+  | { status: 'pending' }
+  | { status: 'usable'; preview: InvitationPreview }
+  | { status: 'invalid'; notice: string };
+
 export default function InvitationAcceptPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -31,8 +36,9 @@ export default function InvitationAcceptPage() {
   const [params] = useSearchParams();
   const token = params.get('token') ?? '';
   const malformed = token.length < 32 || token.length > 64;
-  const [preview, setPreview] = useState<InvitationPreview | null>(null);
-  const [invalid, setInvalid] = useState(malformed);
+  const [previewState, setPreviewState] = useState<InvitationPreviewState>(
+    () => (malformed ? { status: 'invalid', notice: '' } : { status: 'pending' }),
+  );
   const [notice, setNotice] = useState('');
   const [joining, setJoining] = useState(false);
 
@@ -40,11 +46,10 @@ export default function InvitationAcceptPage() {
     if (malformed) return;
     let active = true;
     void previewInvitation(token)
-      .then((result) => { if (active) setPreview(result); })
+      .then((result) => { if (active) setPreviewState({ status: 'usable', preview: result }); })
       .catch((error: unknown) => {
         if (!active) return;
-        setInvalid(true);
-        setNotice(invitationError(error, t));
+        setPreviewState({ status: 'invalid', notice: invitationError(error, t) });
       });
     return () => { active = false; };
   }, [malformed, previewInvitation, t, token]);
@@ -67,7 +72,14 @@ export default function InvitationAcceptPage() {
     }
   }, [acceptInvitation, navigate, t, token]);
 
-  const stage = decideInvitationRoute({ ready, hasUser: Boolean(user), previewStatus: preview?.status ?? null, invalid });
+  const preview = previewState.status === 'usable' ? previewState.preview : null;
+  const stage = decideInvitationRoute({
+    ready,
+    hasUser: Boolean(user),
+    previewStatus: preview?.status ?? null,
+    invalid: previewState.status === 'invalid',
+    previewPending: previewState.status === 'pending',
+  });
   const returnTo = `${window.location.pathname}${window.location.search}`;
   const expiresAt = preview ? formatDateTime(preview.expiresAt, i18n.language) : '';
 
@@ -94,7 +106,7 @@ export default function InvitationAcceptPage() {
             <>
               <div className="wl-eyebrow">{t('invitation.eyebrow')}</div>
               <h1>{t('invitation.invalid')}</h1>
-              <p className="wl-device-auth-lead">{notice || t('invitation.invalidDescription')}</p>
+              <p className="wl-device-auth-lead">{previewState.status === 'invalid' && previewState.notice ? previewState.notice : t('invitation.invalidDescription')}</p>
               <Button variant="outline" size="lg" onClick={() => navigate('/', { replace: true })}>{t('invitation.goHome')}</Button>
             </>
           )}

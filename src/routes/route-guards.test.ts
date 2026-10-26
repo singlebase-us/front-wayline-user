@@ -44,6 +44,7 @@ describe('decideInvitationRoute', () => {
       hasUser: false,
       previewStatus: 'pending',
       invalid: false,
+      previewPending: false,
     })).toEqual({ type: 'checking' });
   });
 
@@ -53,12 +54,14 @@ describe('decideInvitationRoute', () => {
       hasUser: false,
       previewStatus: 'pending',
       invalid: false,
+      previewPending: false,
     })).toEqual({ type: 'signIn' });
     expect(decideInvitationRoute({
       ready: true,
       hasUser: true,
       previewStatus: 'pending',
       invalid: false,
+      previewPending: false,
     })).toEqual({ type: 'join' });
   });
 
@@ -68,12 +71,24 @@ describe('decideInvitationRoute', () => {
       hasUser: true,
       previewStatus: null,
       invalid: true,
+      previewPending: false,
     })).toEqual({ type: 'invalid' });
     expect(decideInvitationRoute({
       ready: true,
       hasUser: true,
       previewStatus: 'expired',
       invalid: false,
+      previewPending: false,
     })).toEqual({ type: 'unusable', reason: 'expired' });
+  });
+
+  it('keeps showing the loading stage while the preview request is still in flight', () => {
+    expect(decideInvitationRoute({
+      ready: true,
+      hasUser: false,
+      previewStatus: null,
+      invalid: false,
+      previewPending: true,
+    })).toEqual({ type: 'checking' });
   });
 });
