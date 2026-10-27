@@ -14,13 +14,8 @@ import {
 import { useTranslation } from 'react-i18next';
 import { PageHeading } from '@/components/wayline/page-heading';
 
-const installPrompt = `Install the Wayline CLI and Skills from GitHub by running:
-npm install --global github:singlebase-us/wayline-skill
-npx skills add singlebase-us/wayline-skill
+const installPrompt = 'npx skills add singlebase-us/wayline-skill';
 
-Then verify the installation with: wayline-cli capabilities`;
-
-const authCommand = 'wayline-cli auth login';
 const firstTaskPrompt = 'Use Wayline to list my organizations, let me choose one, then show its delivery requests that are still in planning.';
 
 const benefits = [
@@ -89,13 +84,7 @@ export default function SkillsPage() {
             <pre className="wl-skills-code"><code>{installPrompt}</code></pre>
           </article>
           <article>
-            <header><span>02</span><h3>{t('skillsGuide.steps.authenticate.title')}</h3></header>
-            <p>{t('skillsGuide.steps.authenticate.description')}</p>
-            <pre className="wl-skills-code"><code>{authCommand}</code></pre>
-            <div className="wl-skills-note"><ShieldCheck aria-hidden="true" /><p>{t('skillsGuide.steps.authenticate.note')}</p></div>
-          </article>
-          <article>
-            <header><span>03</span><h3>{t('skillsGuide.steps.try.title')}</h3></header>
+            <header><span>02</span><h3>{t('skillsGuide.steps.try.title')}</h3></header>
             <p>{t('skillsGuide.steps.try.description')}</p>
             <pre className="wl-skills-code"><code>{firstTaskPrompt}</code></pre>
           </article>

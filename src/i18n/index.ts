@@ -234,22 +234,21 @@ const zhCN = {
     principleDescription: '任何未经过双方确认的新版本，都不会静默替换当前正式计划。',
   },
   skillsGuide: {
-    eyebrow: 'Agent 使用指南', title: 'Wayline Skills', description: '让你的 AI Agent 通过自然语言读取交付上下文、分析代码、规划任务并参与版本确认。',
-    heroTitle: '把 Wayline 交付流程带进你的 AI Agent', heroDescription: 'Wayline Skills 将组织、需求、任务图版本和确认流程封装为 Agent 可安全调用的工作流。你不需要拼接接口，也不需要把访问令牌粘贴进对话。', sourceLink: '查看 GitHub 源码',
+    eyebrow: 'Agent 使用指南', title: 'Wayline Skills', description: '一行命令装好 Skills，让你的 AI Agent 读取交付上下文、分析代码、规划任务并参与版本确认。',
+    heroTitle: '把 Wayline 交付流程带进你的 AI Agent', heroDescription: '组织、需求、任务图版本和确认流程都能交给 Agent 操作，不用拼接接口，也不用粘贴访问令牌。', sourceLink: '查看 GitHub 源码',
     whyEyebrow: 'I. 为什么选择 Wayline Skills？', whyTitle: '从需求到确认，保持同一份交付上下文',
     benefits: {
       naturalLanguage: { title: '自然语言驱动', description: '直接描述想查看、整理、估算或审查的工作，Agent 会选择边界清晰的 Wayline Skill 和 CLI 命令。' },
       codeAware: { title: '结合真实代码分析', description: '估算 Skill 可以检查本地代码、测试、配置和依赖，再生成有依据的任务拆分与工时估算。' },
       controlled: { title: '可控的写入与审批', description: '读取和分析可以顺畅进行；创建、提交版本和审批等变更仍要求用户明确授权，并使用版本锁避免覆盖新数据。' },
     },
-    quickStartEyebrow: 'II. 运行你的第一个 Wayline Agent', quickStartTitle: '安装、授权，然后直接描述任务',
+    quickStartEyebrow: 'II. 运行你的第一个 Wayline Agent', quickStartTitle: '装上 Skills，然后直接描述任务',
     requirements: {
       node: '用于安装和运行 Wayline CLI', agentTitle: '支持 Skills 的 Agent', agent: '例如 Codex、Claude Code 或其他兼容工具', accountTitle: 'Wayline 账号', account: '通过浏览器完成设备授权，不需要 API Key',
     },
     steps: {
-      install: { title: '将 Wayline Skills 添加到 Agent', description: '复制下面的提示词发送给你的 Agent。它会安装 CLI、四个 Wayline Skills，并检查 CLI 能力清单。' },
-      authenticate: { title: '通过浏览器安全登录', description: '运行登录命令后，CLI 会打开 Wayline 授权页。核对设备名与一次性授权码，再明确允许本次连接。', note: '无需创建 API Key 或私钥。凭证只保存在本机 ~/.wayline/credentials/，请勿提交到 Git、粘贴到聊天或展示在日志和截图中。' },
-      try: { title: '试运行一次只读任务', description: '授权完成后，把下面的自然语言请求发送给 Agent，先确认它能够列出你有权访问的组织和需求。' },
+      install: { title: '将 Wayline Skills 添加到 Agent', description: '把下面这一行发给你的 Agent，即可安装四个 Wayline Skills。若本机还没有 CLI，Agent 会提示你先运行 npm install -g wayline-cli，再继续。' },
+      try: { title: '试运行一次只读任务', description: '把下面的自然语言请求发送给 Agent，先确认它能列出你有权访问的组织和需求。需要登录时，Agent 会自己运行登录命令并带你在浏览器里完成设备授权。' },
     },
     usageEyebrow: '常用方式', usageTitle: '设置完成后，只需要说出你想完成的事', usageDescription: 'Agent 会读取必要上下文，并在任何数据变更前向你确认具体目标。',
     usage: {
@@ -532,22 +531,21 @@ const en = {
     principleDescription: 'No unconfirmed version can silently replace the current official plan.',
   },
   skillsGuide: {
-    eyebrow: 'Agent guide', title: 'Wayline Skills', description: 'Let your AI Agent read delivery context, inspect code, plan work, and participate in version confirmation through natural language.',
-    heroTitle: 'Bring the Wayline delivery workflow into your AI Agent', heroDescription: 'Wayline Skills package organizations, requests, task-graph versions, and confirmation workflows into safe Agent operations. There are no endpoints to assemble and no access tokens to paste into chat.', sourceLink: 'View source on GitHub',
+    eyebrow: 'Agent guide', title: 'Wayline Skills', description: 'One command installs the Skills, and your AI Agent reads delivery context, inspects code, plans work, and joins version confirmation.',
+    heroTitle: 'Bring the Wayline delivery workflow into your AI Agent', heroDescription: 'Organizations, requests, task-graph versions, and confirmation flows all run through your Agent—no endpoints to assemble and no access tokens to paste into chat.', sourceLink: 'View source on GitHub',
     whyEyebrow: 'I. Why choose Wayline Skills?', whyTitle: 'One delivery context, from requirement to confirmation',
     benefits: {
       naturalLanguage: { title: 'Natural-language workflows', description: 'Describe what you want to browse, organize, estimate, or review. Your Agent selects the narrowly scoped Wayline Skill and CLI command.' },
       codeAware: { title: 'Analysis grounded in real code', description: 'The estimation Skill can inspect local implementation, tests, configuration, and dependencies before proposing tasks and effort.' },
       controlled: { title: 'Controlled writes and approvals', description: 'Reading and analysis stay fluid. Creation, version submission, and approval actions still require explicit user intent and use version locks to prevent stale overwrites.' },
     },
-    quickStartEyebrow: 'II. Run your first Wayline Agent', quickStartTitle: 'Install, authorize, then describe the work',
+    quickStartEyebrow: 'II. Run your first Wayline Agent', quickStartTitle: 'Install the Skills, then describe the work',
     requirements: {
       node: 'Required to install and run Wayline CLI', agentTitle: 'A Skills-compatible Agent', agent: 'Such as Codex, Claude Code, or another compatible tool', accountTitle: 'A Wayline account', account: 'Authorize in your browser—no API key required',
     },
     steps: {
-      install: { title: 'Add Wayline Skills to your Agent', description: 'Copy the prompt below and send it to your Agent. It installs the CLI and all four Wayline Skills, then checks the CLI capability manifest.' },
-      authenticate: { title: 'Sign in safely through your browser', description: 'The login command opens the Wayline authorization page. Verify the device name and one-time code before explicitly allowing the connection.', note: 'No API key or private key is needed. Credentials stay under ~/.wayline/credentials/ on this device. Never commit them to Git or expose them in chats, logs, or screenshots.' },
-      try: { title: 'Try a read-only task first', description: 'After authorization, send the natural-language request below to verify that your Agent can list the organizations and requests you are allowed to access.' },
+      install: { title: 'Add Wayline Skills to your Agent', description: 'Send the line below to your Agent to install all four Wayline Skills. If the CLI is missing, your Agent asks you to run npm install -g wayline-cli first and continues afterwards.' },
+      try: { title: 'Try a read-only task first', description: 'Send the natural-language request below to confirm your Agent can list the organizations and requests you are allowed to access. When a sign-in is needed, the Agent runs the login command and walks you through browser device authorization.' },
     },
     usageEyebrow: 'Usage', usageTitle: 'Once set up, just describe the outcome you need', usageDescription: 'Your Agent gathers the required context and confirms the exact target before any data-changing operation.',
     usage: {
