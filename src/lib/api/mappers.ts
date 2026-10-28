@@ -1,6 +1,7 @@
 import type {
   DeliveryRequestChange as ApiDeliveryChange,
   DeliveryRequestVersion as ApiDeliveryVersion,
+  DeliveryRequestVersionSummary as ApiDeliveryVersionSummary,
   DeliveryRequestVersionDiff,
   DeveloperProfile as ApiDeveloperProfile,
   HubUserIdentity,
@@ -20,6 +21,7 @@ import {
   type DeliveryChange,
   type DeliveryRequest,
   type DeliveryVersion,
+  type LoadedDeliveryVersion,
   type DeveloperProfile,
   type HubUser,
   type InvitationPreview,
@@ -192,7 +194,10 @@ export function mapTaskExecutions(document: TaskExecutionDocument): TaskExecutio
   }));
 }
 
-export function mapDeliveryVersion(version: ApiDeliveryVersion): DeliveryVersion {
+export function mapDeliveryVersion(version: ApiDeliveryVersion): LoadedDeliveryVersion;
+export function mapDeliveryVersion(version: ApiDeliveryVersion | ApiDeliveryVersionSummary): DeliveryVersion;
+export function mapDeliveryVersion(version: ApiDeliveryVersion | ApiDeliveryVersionSummary): DeliveryVersion {
+  const payload = 'version_payload' in version ? version.version_payload : null;
   return {
     id: version.id,
     requestId: version.delivery_request_id,
@@ -200,8 +205,8 @@ export function mapDeliveryVersion(version: ApiDeliveryVersion): DeliveryVersion
     description: version.description ?? '',
     createdBy: version.created_by_type,
     createdAt: version.created_at,
-    nodeCount: version.version_payload.graph.nodes.filter((node) => node.type === 'task').length,
-    versionPayload: version.version_payload,
+    nodeCount: payload ? payload.graph.nodes.filter((node) => node.type === 'task').length : null,
+    versionPayload: payload,
   };
 }
 

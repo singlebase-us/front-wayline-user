@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { mapDeliveryRequestListItem, mapDeveloperProfile, mapOrganizationInvitation, mapOrganizationMember, mapReviewDiff, mapTaskComments, mapTaskGraph } from './mappers';
-import type { CreatedOrganizationInvitation, DeliveryRequestListItem, DeliveryRequestVersionDiff, DeveloperProfile, OrganizationInvitation, TaskGraphDocument, TaskNodeCommentWithAuthor } from './types';
+import { mapDeliveryRequestListItem, mapDeliveryVersion, mapDeveloperProfile, mapOrganizationInvitation, mapOrganizationMember, mapReviewDiff, mapTaskComments, mapTaskGraph } from './mappers';
+import type { CreatedOrganizationInvitation, DeliveryRequestListItem, DeliveryRequestVersionDiff, DeliveryRequestVersionSummary, DeveloperProfile, OrganizationInvitation, TaskGraphDocument, TaskNodeCommentWithAuthor } from './types';
 
 const profile: DeveloperProfile = {
   id: 'developer-1',
@@ -82,6 +82,43 @@ describe('mapTaskGraph', () => {
     };
 
     expect(mapTaskGraph(document).summary).toBeNull();
+  });
+});
+
+describe('mapDeliveryVersion', () => {
+  const summary: DeliveryRequestVersionSummary = {
+    id: 'version-1',
+    delivery_request_id: 'request-1',
+    content_hash: 'hash',
+    name: null,
+    description: null,
+    is_autosaved: false,
+    source_agent_analysis_id: null,
+    created_by_type: 'user',
+    created_by_id: 'user-1',
+    created_at: '2026-10-27T00:00:00.000Z',
+  };
+
+  it('maps a version list summary without a graph payload', () => {
+    expect(mapDeliveryVersion(summary)).toMatchObject({ id: 'version-1', nodeCount: null, versionPayload: null });
+  });
+
+  it('counts only task nodes when the payload is present', () => {
+    const mapped = mapDeliveryVersion({
+      ...summary,
+      version_payload: {
+        schema_version: 'task-graph-version/v1',
+        graph: {
+          nodes: [
+            { ref: 'n_TASK01', type: 'task', attributes: { title: 'Task', description: '', estimated_minutes: null, estimate_source: null } },
+            { ref: 'n_DONE01', type: 'summary', attributes: { title: 'Done' } },
+          ],
+          edges: [],
+        },
+      },
+    });
+
+    expect(mapped.nodeCount).toBe(1);
   });
 });
 

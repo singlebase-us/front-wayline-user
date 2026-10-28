@@ -26,6 +26,7 @@ export default function ReviewPage() {
     reviewDiff,
     loadRequestDetails,
     loadReview,
+    loadVersion,
     confirmChange,
     requestChanges,
     withdrawChange,
@@ -40,9 +41,16 @@ export default function ReviewPage() {
   const baseline = versions.find((item) => item.id === change?.baselineVersionId);
   const candidate = versions.find((item) => item.id === change?.candidateVersionId);
   const approvalPreview = useMemo(
-    () => baseline ? buildTaskGraphApprovalPreview(baseline.versionPayload, reviewDiff.graph) : null,
+    () => baseline?.versionPayload ? buildTaskGraphApprovalPreview(baseline.versionPayload, reviewDiff.graph) : null,
     [baseline, reviewDiff.graph],
   );
+  const baselineVersionId = baseline && !baseline.versionPayload ? baseline.id : null;
+
+  useEffect(() => {
+    // 版本列表只含摘要，基线不是当前/发布版本时需单独读取任务图。
+    if (!baselineVersionId) return;
+    void loadVersion(requestId, baselineVersionId).catch((error: unknown) => toast.error(userFacingError(error, t)));
+  }, [baselineVersionId, loadVersion, requestId, t]);
 
   useEffect(() => {
     let active = true;

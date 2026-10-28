@@ -120,7 +120,9 @@ export default function TaskGraphEditorPage() {
 
   useEffect(() => {
     if (!request || installedVersionId.current === request.currentVersionId) return;
-    void install(request.currentVersionId, currentVersion?.versionPayload);
+    // 当前版本的任务图到位后再安装，避免先装入空图并锁定该版本。
+    if (!currentVersion?.versionPayload) return;
+    void install(request.currentVersionId, currentVersion.versionPayload);
   }, [currentVersion, install, request]);
 
   useEffect(() => {

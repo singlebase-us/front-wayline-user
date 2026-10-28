@@ -252,6 +252,9 @@ export interface DeliveryRequestVersion {
   created_at: string;
 }
 
+/** 版本列表只返回元数据，任务图负载需按版本单独读取。 */
+export type DeliveryRequestVersionSummary = Omit<DeliveryRequestVersion, 'version_payload'>;
+
 export type DeliveryChangeStatus = 'waiting_review' | 'changes_requested' | 'applied' | 'withdrawn';
 
 export interface DeliveryRequestChange {

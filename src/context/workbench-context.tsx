@@ -4,6 +4,7 @@ import type {
   DeliveryChange,
   DeliveryRequest,
   DeliveryVersion,
+  LoadedDeliveryVersion,
   DeveloperProfile,
   HubUser,
   InvitationPreview,
@@ -18,6 +19,7 @@ import type {
   TaskGraphVersionPayload,
   TaskGroup,
 } from '@/domain/workbench';
+import { isLoadedVersion } from '@/domain/workbench';
 import {
   authApi,
   deliveryRequestsApi,
@@ -110,14 +112,14 @@ interface WorkbenchContextValue {
   reorderGroups: (sourceId: string, targetId: string, position: 'before' | 'after') => void;
   loadRequestDetails: (requestId: string) => Promise<void>;
   loadNodeComments: (requestId: string, nodeRef: string) => Promise<void>;
-  loadVersion: (requestId: string, versionId: string) => Promise<DeliveryVersion | null>;
+  loadVersion: (requestId: string, versionId: string) => Promise<LoadedDeliveryVersion | null>;
   loadReview: (requestId: string, changeId: string) => Promise<void>;
   acquireGraphLease: (requestId: string) => Promise<DeliveryRequestEditLease>;
   renewGraphLease: (requestId: string, leaseToken: string) => Promise<DeliveryRequestEditLease>;
   releaseGraphLease: (requestId: string, leaseToken: string) => Promise<void>;
-  saveGraphVersion: (requestId: string, expectedCurrentVersionId: string, leaseToken: string, payload: TaskGraphVersionPayload, name: string, description: string) => Promise<DeliveryVersion>;
+  saveGraphVersion: (requestId: string, expectedCurrentVersionId: string, leaseToken: string, payload: TaskGraphVersionPayload, name: string, description: string) => Promise<LoadedDeliveryVersion>;
   submitGraphVersion: (requestId: string, versionId: string) => Promise<DeliveryChange>;
-  restoreGraphVersion: (requestId: string, versionId: string, leaseToken?: string) => Promise<DeliveryVersion>;
+  restoreGraphVersion: (requestId: string, versionId: string, leaseToken?: string) => Promise<LoadedDeliveryVersion>;
   confirmChange: (id: string) => Promise<void>;
   requestChanges: (id: string, feedback: string) => Promise<void>;
   withdrawChange: (id: string) => Promise<void>;
@@ -145,6 +147,13 @@ async function collectPages<T>(fetchPage: (query: PageQuery) => Promise<{ items:
     cursor = page.next_cursor ?? undefined;
   } while (cursor);
   return items;
+}
+
+/** 列表摘要缺少任务图负载，读到完整版本后就地替换，未出现过的版本追加到末尾。 */
+function replaceOrAppendVersion(items: DeliveryVersion[], version: LoadedDeliveryVersion): DeliveryVersion[] {
+  return items.some((item) => item.id === version.id)
+    ? items.map((item) => item.id === version.id ? version : item)
+    : [...items, version];
 }
 
 function upsertById<T extends { id: string }>(items: T[], item: T): T[] {
@@ -203,8 +212,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const nodeCommentRequests = useRef(new Map<string, Promise<void>>());
   const loadedNodeComments = useRef(new Set<string>());
   const developerIndex = useRef(new Map<string, DeveloperProfile>());
-  const versionRequests = useRef(new Map<string, Promise<DeliveryVersion>>());
-  const versionCache = useRef(new Map<string, DeliveryVersion>());
+  const versionRequests = useRef(new Map<string, Promise<LoadedDeliveryVersion>>());
+  const versionCache = useRef(new Map<string, LoadedDeliveryVersion>());
   const detailResourceRequestId = useRef<string | null>(null);
   const detailsGeneration = useRef(0);
   const createOrganizationRequest = useRef<Promise<void> | null>(null);
@@ -361,15 +370,19 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         collectPages((query) => deliveryWorkflowApi.listChanges(requestId, query)),
       ]);
 
+      // 版本列表只是摘要；工作区返回的当前/发布版本与已缓存版本带完整任务图，按列表顺序替换进去。
+      const loadedVersions = new Map([workspace.current, workspace.published].map((item) => [item.id, mapDeliveryVersion(item)]));
       const mappedVersions = [...versionPage, workspace.current, workspace.published]
         .filter((item, index, all) => all.findIndex((candidate) => candidate.id === item.id) === index)
-        .map(mapDeliveryVersion);
+        .map((item) => loadedVersions.get(item.id) ?? versionCache.current.get(item.id) ?? mapDeliveryVersion(item));
       const mappedChanges = changePage.map(mapDeliveryChange);
       const workspaceChange = workspace.change ? mapDeliveryChange(workspace.change) : null;
-      setRequests((items) => upsertById(items, {
+      // 在 updater 之外完成映射：updater 在渲染阶段执行，响应异常会让整个 Provider 崩溃。
+      const workspaceRequest: DeliveryRequest = {
         ...mapDeliveryRequest(workspace.request),
         openChange: workspaceChange ? openChangeSummary(workspaceChange) : null,
-      }));
+      };
+      setRequests((items) => upsertById(items, workspaceRequest));
       setVersions((items) => [
         ...items.filter((item) => item.requestId !== requestId),
         ...mappedVersions,
@@ -399,14 +412,18 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const loadVersion = useCallback(async (requestId: string, versionId: string): Promise<DeliveryVersion | null> => {
-    if (versions.some((item) => item.id === versionId)) return versions.find((item) => item.id === versionId) ?? null;
+  const loadVersion = useCallback(async (requestId: string, versionId: string): Promise<LoadedDeliveryVersion | null> => {
+    const listed = versions.find((item) => item.id === versionId);
+    if (listed && isLoadedVersion(listed)) return listed;
     const cached = versionCache.current.get(versionId);
-    if (cached) return cached;
+    if (cached) {
+      setVersions((items) => replaceOrAppendVersion(items, cached));
+      return cached;
+    }
     return runKeyedSingleFlight(versionRequests.current, versionId, async () => {
       const mapped = mapDeliveryVersion(await deliveryWorkflowApi.getVersion(requestId, versionId));
       versionCache.current.set(versionId, mapped);
-      setVersions((items) => (items.some((item) => item.id === mapped.id) ? items : [...items, mapped]));
+      setVersions((items) => replaceOrAppendVersion(items, mapped));
       return mapped;
     });
   }, [versions]);
@@ -680,7 +697,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       const acquired = leaseToken ? null : await deliveryWorkflowApi.acquireLease(requestId);
       const effectiveLeaseToken = leaseToken ?? acquired?.lease_token;
       if (!effectiveLeaseToken) throw new Error('leaseRequired');
-      let restored: DeliveryVersion;
+      let restored: LoadedDeliveryVersion;
       try {
         restored = mapDeliveryVersion(await deliveryWorkflowApi.restoreVersion(requestId, versionId, {
           expected_current_version_id: request.currentVersionId,

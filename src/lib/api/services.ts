@@ -11,6 +11,7 @@ import type {
   DeliveryRequestEditLease,
   DeliveryRequestVersion,
   DeliveryRequestVersionDiff,
+  DeliveryRequestVersionSummary,
   DeliveryRequestWorkspace,
   DeliveryStatus,
   DeveloperProfile,
@@ -223,7 +224,7 @@ export const deliveryWorkflowApi = {
     },
   ) => dataOf<DeliveryRequestVersion>(apiClient.post(`${workflowPath(id)}/versions`, input)),
   listVersions: (id: string, query: PageQuery = {}) =>
-    dataOf<CursorPage<DeliveryRequestVersion>>(
+    dataOf<CursorPage<DeliveryRequestVersionSummary>>(
       apiClient.get(`${workflowPath(id)}/versions`, { params: compactParams(query) }),
     ),
   getVersion: (id: string, versionId: string) =>

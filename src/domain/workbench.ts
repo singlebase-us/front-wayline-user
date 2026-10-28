@@ -165,8 +165,18 @@ export interface DeliveryVersion {
   description: string;
   createdBy: 'user' | 'admin' | 'agent' | 'system';
   createdAt: string;
+  /** 来自版本列表的摘要没有任务图负载，此时两项均为 null。 */
+  nodeCount: number | null;
+  versionPayload: TaskGraphVersionPayload | null;
+}
+
+export interface LoadedDeliveryVersion extends DeliveryVersion {
   nodeCount: number;
   versionPayload: TaskGraphVersionPayload;
+}
+
+export function isLoadedVersion(version: DeliveryVersion): version is LoadedDeliveryVersion {
+  return version.versionPayload !== null && version.nodeCount !== null;
 }
 
 export interface DeliveryChange {
