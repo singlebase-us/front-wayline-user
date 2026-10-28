@@ -13,13 +13,14 @@ import {
   type OnEdgesChange,
   type OnNodesChange,
   type ReactFlowInstance,
+  type ReactFlowProps,
+  type XYPosition,
 } from '@xyflow/react';
-import ELK from 'elkjs/lib/elk.bundled.js';
-import type { ElkNode } from 'elkjs/lib/elk-api';
 import { Flag, Timer, UserRoundX, UsersRound, Zap } from 'lucide-react';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { objectContentUrl } from '@/lib/api/config';
+import { computeTaskGraphLayout, TaskGraphRoutedEdge, type RoutedEdgeData, type TaskEdgeRoute } from '@wayline/task-graph';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
 import type { DeveloperProfile, TaskExecution, TaskGraphVersionNode, TaskGraphVersionPayload } from '@/domain/workbench';
@@ -29,52 +30,33 @@ import type { TaskGraphEdgeVisualChange, TaskGraphNodeVisualChange, TaskGraphVis
 const nodeWidth = 252;
 const taskNodeHeight = 150;
 const summaryNodeHeight = 116;
-const elk = new ELK();
 
 interface TaskGraphNodeData extends Record<string, unknown> {
   entity: TaskGraphVersionNode;
   visualChange?: TaskGraphNodeVisualChange;
 }
 
-interface TaskGraphEdgeData extends Record<string, unknown> {
+type TaskGraphEdgeData = RoutedEdgeData & {
   ref: string;
   visualChange?: TaskGraphEdgeVisualChange;
-}
+};
 
 export type TaskFlowNode = Node<TaskGraphNodeData, 'taskGraph'>;
-export type TaskFlowEdge = Edge<TaskGraphEdgeData>;
+export type TaskFlowEdge = Edge<TaskGraphEdgeData, 'taskGraph'>;
 
-const runtimeContext = createContext<{
-  executions: ReadonlyMap<string, TaskExecution>;
-  developers: ReadonlyMap<string, DeveloperProfile>;
-  sourceId: string | null;
-  targetIds: ReadonlySet<string>;
-}>({ executions: new Map(), developers: new Map(), sourceId: null, targetIds: new Set() });
+const runtimeContext = createContext<TaskGraphRuntime>({ executions: new Map(), developers: new Map(), sourceId: null, targetIds: new Set() });
 
 const nodeTypes = { taskGraph: TaskGraphNodeCard };
+const edgeTypes = { taskGraph: TaskGraphRoutedEdge };
 
 export async function layoutTaskGraph(payload: TaskGraphVersionPayload, changes?: TaskGraphVisualChanges): Promise<{ nodes: TaskFlowNode[]; edges: TaskFlowEdge[] }> {
-  const layout = await elk.layout({
-    id: 'task-graph',
-    layoutOptions: {
-      'elk.algorithm': 'layered',
-      'elk.direction': 'RIGHT',
-      'elk.edgeRouting': 'ORTHOGONAL',
-      'elk.spacing.nodeNode': '44',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '108',
-      'elk.padding': '[top=36,left=36,bottom=36,right=36]',
-    },
-    children: payload.graph.nodes.map((node) => ({
-      id: node.ref,
-      width: nodeWidth,
-      height: node.type === 'summary' ? summaryNodeHeight : taskNodeHeight,
-    })),
-    edges: payload.graph.edges.map((edge) => ({ id: edge.ref, sources: [edge.source], targets: [edge.target] })),
-  } satisfies ElkNode);
-  const positions = new Map((layout.children ?? []).map((node) => [node.id, { x: node.x ?? 0, y: node.y ?? 0 }]));
+  const { positions, routes } = await computeTaskGraphLayout(
+    payload.graph.nodes.map((node) => ({ ref: node.ref, type: node.type, width: nodeWidth, height: node.type === 'summary' ? summaryNodeHeight : taskNodeHeight })),
+    payload.graph.edges,
+  );
   return {
     nodes: payload.graph.nodes.map((entity) => flowNode(entity, positions.get(entity.ref) ?? { x: 0, y: 0 }, changes?.nodes[entity.ref])),
-    edges: payload.graph.edges.map((edge) => flowEdge(edge, changes?.edges[edge.ref])),
+    edges: payload.graph.edges.map((edge) => flowEdge(edge, changes?.edges[edge.ref], routes.get(edge.ref))),
   };
 }
 
@@ -101,19 +83,14 @@ export function flowNode(entity: TaskGraphVersionNode, position: { x: number; y:
   };
 }
 
-export function independentTaskPosition(nodes: TaskFlowNode[]): { x: number; y: number } {
-  const taskNodes = nodes.filter((node) => node.data.entity.type === 'task');
-  const summary = nodes.find((node) => node.data.entity.type === 'summary');
-  if (taskNodes.length === 0) {
-    return {
-      x: (summary?.position.x ?? 360) - nodeWidth - 108,
-      y: summary?.position.y ?? 36,
-    };
+/** 新任务节点以视口中心为中心放置；同一位置已有节点时沿对角线错开，避免连续添加时完全重叠。 */
+export function centeredTaskPosition(center: XYPosition, nodes: TaskFlowNode[]): XYPosition {
+  const position = { x: Math.round(center.x - nodeWidth / 2), y: Math.round(center.y - taskNodeHeight / 2) };
+  while (nodes.some((node) => Math.abs(node.position.x - position.x) < 1 && Math.abs(node.position.y - position.y) < 1)) {
+    position.x += 32;
+    position.y += 32;
   }
-  return {
-    x: Math.min(...taskNodes.map((node) => node.position.x)),
-    y: Math.max(...taskNodes.map((node) => node.position.y + (node.height ?? taskNodeHeight))) + 44,
-  };
+  return position;
 }
 
 export function taskNodeStatusClass(status?: TaskExecution['status']): string {
@@ -122,14 +99,14 @@ export function taskNodeStatusClass(status?: TaskExecution['status']): string {
   return 'is-not-started';
 }
 
-export function flowEdge(edge: TaskGraphVersionPayload['graph']['edges'][number], visualChange?: TaskGraphEdgeVisualChange): TaskFlowEdge {
+export function flowEdge(edge: TaskGraphVersionPayload['graph']['edges'][number], visualChange?: TaskGraphEdgeVisualChange, route?: TaskEdgeRoute): TaskFlowEdge {
   const color = visualChange ? diffColor(visualChange.kind) : '#7e7e7e';
   return {
     id: edge.ref,
     source: edge.source,
     target: edge.target,
-    type: 'smoothstep',
-    data: { ref: edge.ref, visualChange },
+    type: 'taskGraph',
+    data: { ref: edge.ref, visualChange, route },
     className: visualChange ? `wl-graph-edge--${visualChange.kind}` : undefined,
     markerEnd: { type: MarkerType.ArrowClosed, color },
     style: {
@@ -138,6 +115,70 @@ export function flowEdge(edge: TaskGraphVersionPayload['graph']['edges'][number]
       strokeDasharray: visualChange?.kind === 'removed' ? '7 5' : undefined,
     },
   };
+}
+
+/** 只读画布选中节点时突出它的出边：普通连线换成强调色，差异连线保留差异色只加粗，并都叠到其他连线之上。 */
+export function highlightOutgoingEdges(edges: TaskFlowEdge[], nodeId: string | null): TaskFlowEdge[] {
+  if (!nodeId) return edges;
+  return edges.map((edge) => {
+    if (edge.source !== nodeId) return edge;
+    const visualChange = edge.data?.visualChange;
+    const color = visualChange ? diffColor(visualChange.kind) : '#da5c2c';
+    return {
+      ...edge,
+      zIndex: 1,
+      markerEnd: { type: MarkerType.ArrowClosed, color },
+      style: { ...edge.style, stroke: color, strokeWidth: visualChange ? 3.4 : 2.4 },
+    };
+  });
+}
+
+type TaskGraphRuntime = {
+  executions: ReadonlyMap<string, TaskExecution>;
+  developers: ReadonlyMap<string, DeveloperProfile>;
+  sourceId: string | null;
+  targetIds: ReadonlySet<string>;
+};
+
+type TaskGraphFlowProps = Omit<
+  ReactFlowProps<TaskFlowNode, TaskFlowEdge>,
+  'className' | 'nodeTypes' | 'edgeTypes' | 'fitView' | 'fitViewOptions' | 'minZoom' | 'maxZoom' | 'nodesConnectable' | 'deleteKeyCode' | 'children'
+> & {
+  executions: TaskExecution[];
+  developers: DeveloperProfile[];
+  connectionSourceId?: string | null;
+  connectableTargetIds?: ReadonlySet<string>;
+};
+
+const noTargets: ReadonlySet<string> = new Set();
+
+/** 编辑器、正式图、快照与审批预览共用的画布外壳：节点、连线、背景、控件与缩放只在这里定义，保证各处外观一致。 */
+function TaskGraphFlow({ executions, developers, connectionSourceId = null, connectableTargetIds = noTargets, ...flowProps }: TaskGraphFlowProps) {
+  const runtime: TaskGraphRuntime = {
+    executions: new Map(executions.map((item) => [item.nodeRef, item])),
+    developers: new Map(developers.map((item) => [item.id, item])),
+    sourceId: connectionSourceId,
+    targetIds: connectableTargetIds,
+  };
+  return (
+    <runtimeContext.Provider value={runtime}>
+      <ReactFlow<TaskFlowNode, TaskFlowEdge>
+        {...flowProps}
+        className="wl-task-graph-flow"
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        fitView
+        fitViewOptions={{ padding: 0.2 }}
+        minZoom={0.2}
+        maxZoom={1.7}
+        nodesConnectable={false}
+        deleteKeyCode={null}
+      >
+        <Background variant={BackgroundVariant.Lines} gap={28} size={1} color="#202020" />
+        <Controls showInteractive={false} />
+      </ReactFlow>
+    </runtimeContext.Provider>
+  );
 }
 
 export function TaskGraphEditorCanvas({
@@ -169,36 +210,22 @@ export function TaskGraphEditorCanvas({
   onPaneClick: () => void;
   onInit: (instance: ReactFlowInstance<TaskFlowNode, TaskFlowEdge>) => void;
 }) {
-  const runtime = {
-    executions: new Map(executions.map((item) => [item.nodeRef, item])),
-    developers: new Map(developers.map((item) => [item.id, item])),
-    sourceId: connectionSourceId,
-    targetIds: connectableTargetIds,
-  };
   return (
-    <runtimeContext.Provider value={runtime}>
-      <ReactFlow<TaskFlowNode, TaskFlowEdge>
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        onNodeClick={(_, node) => onNodeClick(node.id)}
-        onEdgeClick={(_, edge) => onEdgeClick(edge.id)}
-        onPaneClick={onPaneClick}
-        onInit={onInit}
-        fitView
-        fitViewOptions={{ padding: 0.2 }}
-        minZoom={0.2}
-        maxZoom={1.7}
-        nodesConnectable={false}
-        nodesDraggable={editable}
-        deleteKeyCode={null}
-      >
-        <Background variant={BackgroundVariant.Lines} gap={28} size={1} color="#202020" />
-        <Controls showInteractive={false} />
-      </ReactFlow>
-    </runtimeContext.Provider>
+    <TaskGraphFlow
+      nodes={nodes}
+      edges={edges}
+      executions={executions}
+      developers={developers}
+      connectionSourceId={connectionSourceId}
+      connectableTargetIds={connectableTargetIds}
+      onNodesChange={onNodesChange}
+      onEdgesChange={onEdgesChange}
+      onNodeClick={(_, node) => onNodeClick(node.id)}
+      onEdgeClick={(_, edge) => onEdgeClick(edge.id)}
+      onPaneClick={onPaneClick}
+      onInit={onInit}
+      nodesDraggable={editable}
+    />
   );
 }
 
@@ -231,34 +258,16 @@ export function TaskGraphViewerCanvas({
 
   if (!elements) return <div className="wl-graph-flow-loading">{t('requestDetail.graphLoading')}</div>;
 
-  const runtime = {
-    executions: new Map(executions.map((item) => [item.nodeRef, item])),
-    developers: new Map(developers.map((item) => [item.id, item])),
-    sourceId: null,
-    targetIds: new Set<string>(),
-  };
-  const displayedNodes = elements.nodes.map((node) => ({ ...node, selected: node.id === selectedNodeId }));
-
   return (
-    <runtimeContext.Provider value={runtime}>
-      <ReactFlow<TaskFlowNode, TaskFlowEdge>
-        nodes={displayedNodes}
-        edges={elements.edges}
-        nodeTypes={nodeTypes}
-        onNodeClick={(_, node) => onNodeClick(node.id)}
-        fitView
-        fitViewOptions={{ padding: 0.2 }}
-        minZoom={0.2}
-        maxZoom={1.7}
-        nodesConnectable={false}
-        nodesDraggable={false}
-        edgesFocusable={false}
-        deleteKeyCode={null}
-      >
-        <Background variant={BackgroundVariant.Lines} gap={28} size={1} color="#202020" />
-        <Controls showInteractive={false} />
-      </ReactFlow>
-    </runtimeContext.Provider>
+    <TaskGraphFlow
+      nodes={elements.nodes.map((node) => ({ ...node, selected: node.id === selectedNodeId }))}
+      edges={highlightOutgoingEdges(elements.edges, selectedNodeId)}
+      executions={executions}
+      developers={developers}
+      onNodeClick={(_, node) => onNodeClick(node.id)}
+      nodesDraggable={false}
+      edgesFocusable={false}
+    />
   );
 }
 

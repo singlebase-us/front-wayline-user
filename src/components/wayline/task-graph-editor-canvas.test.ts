@@ -1,27 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { flowNode, independentTaskPosition, taskNodeStatusClass } from './task-graph-editor-canvas';
+import { flowEdge, flowNode, centeredTaskPosition, highlightOutgoingEdges, taskNodeStatusClass } from './task-graph-editor-canvas';
 
 describe('task graph editor node placement', () => {
-  it('places the first free task before the final objective without creating ordering semantics', () => {
-    const summary = flowNode(
-      { ref: 'n_SUMMARY', type: 'summary', attributes: { title: 'Done' } },
-      { x: 920, y: 160 },
-    );
-
-    expect(independentTaskPosition([summary])).toEqual({ x: 560, y: 160 });
+  it('centers a new task on the visible viewport center', () => {
+    expect(centeredTaskPosition({ x: 500, y: 300 }, [])).toEqual({ x: 374, y: 225 });
   });
 
-  it('stages later free tasks below existing tasks instead of prepending them', () => {
+  it('staggers repeated additions so new tasks do not stack exactly', () => {
     const task = flowNode(
       { ref: 'n_TASK', type: 'task', attributes: { title: 'Start', description: 'Begin here', estimated_minutes: null, estimate_source: null } },
-      { x: 320, y: 140 },
-    );
-    const summary = flowNode(
-      { ref: 'n_SUMMARY', type: 'summary', attributes: { title: 'Done' } },
-      { x: 920, y: 160 },
+      { x: 374, y: 225 },
     );
 
-    expect(independentTaskPosition([task, summary])).toEqual({ x: 320, y: 334 });
+    expect(centeredTaskPosition({ x: 500, y: 300 }, [task])).toEqual({ x: 406, y: 257 });
   });
 });
 
@@ -32,5 +23,26 @@ describe('task graph node status indicator', () => {
     expect(taskNodeStatusClass('implementing')).toBe('is-in-progress');
     expect(taskNodeStatusClass('not_started')).toBe('is-not-started');
     expect(taskNodeStatusClass()).toBe('is-not-started');
+  });
+});
+
+describe('highlightOutgoingEdges', () => {
+  const edges = [
+    flowEdge({ ref: 'e_out', source: 'n_a', target: 'n_b' }),
+    flowEdge({ ref: 'e_in', source: 'n_c', target: 'n_a' }),
+    flowEdge({ ref: 'e_added', source: 'n_a', target: 'n_d' }, { kind: 'added' }),
+  ];
+
+  it('leaves every edge untouched when no node is selected', () => {
+    expect(highlightOutgoingEdges(edges, null)).toBe(edges);
+  });
+
+  it('highlights only the edges leaving the selected node and keeps diff colours', () => {
+    const [outgoing, incoming, added] = highlightOutgoingEdges(edges, 'n_a');
+    expect(outgoing?.style).toMatchObject({ stroke: '#da5c2c', strokeWidth: 2.4 });
+    expect(outgoing?.markerEnd).toMatchObject({ color: '#da5c2c' });
+    expect(outgoing?.zIndex).toBe(1);
+    expect(incoming).toBe(edges[1]);
+    expect(added?.style).toMatchObject({ stroke: '#55b978', strokeWidth: 3.4 });
   });
 });

@@ -21,7 +21,7 @@ import {
   flowEdge,
   flowNode,
   flowToPayload,
-  independentTaskPosition,
+  centeredTaskPosition,
   layoutTaskGraph,
   type TaskFlowEdge,
   type TaskFlowNode,
@@ -85,6 +85,7 @@ export default function TaskGraphEditorPage() {
   const [writeAction, setWriteAction] = useState<EditorWriteAction | null>(null);
   const installedVersionId = useRef<string | null>(null);
   const flow = useRef<ReactFlowInstance<TaskFlowNode, TaskFlowEdge> | null>(null);
+  const canvasElement = useRef<HTMLElement | null>(null);
   const leaseToken = useRef<string | null>(null);
   const editorWriteRequest = useRef<Promise<EditorWriteResult> | null>(null);
 
@@ -215,8 +216,12 @@ export default function TaskGraphEditorPage() {
 
   const addTask = () => {
     if (editorReadOnly) return;
+    const instance = flow.current;
+    const bounds = canvasElement.current?.getBoundingClientRect();
+    if (!instance || !bounds) return;
+    const center = instance.screenToFlowPosition({ x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 });
     const entity = createTaskNode(nodes.map((node) => node.id));
-    setNodes((items) => [...items, flowNode(entity, independentTaskPosition(items))]);
+    setNodes((items) => [...items, flowNode(entity, centeredTaskPosition(center, items))]);
     setSelectedNodeId(entity.ref);
     setSelectedEdgeId(null);
   };
@@ -347,7 +352,7 @@ export default function TaskGraphEditorPage() {
 
       {connectionSourceId && <div className="wl-editor-notice">{t('graphEditor.connectionNotice')} <button type="button" onClick={() => setConnectionSourceId(null)}>{t('common.cancel')}</button></div>}
       <div className="wl-editor-workspace">
-        <section className="wl-editor-canvas" aria-label={t('graphEditor.canvas')}>
+        <section ref={canvasElement} className="wl-editor-canvas" aria-label={t('graphEditor.canvas')}>
           {canvasState === 'loading' ? <div className="wl-editor-canvas-state" role="status"><div className="wl-loader" /><strong>{t('graphEditor.loading')}</strong><span>{t('graphEditor.loadingDescription')}</span></div> : canvasState === 'error' ? <div className="wl-editor-canvas-state is-error" role="alert"><LockKeyhole /><strong>{t('graphEditor.loadFailed')}</strong><span>{t('graphEditor.loadFailedDescription')}</span></div> : <TaskGraphEditorCanvas
             nodes={nodes}
             edges={edges}

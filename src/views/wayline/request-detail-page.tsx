@@ -128,10 +128,9 @@ export default function RequestDetailPage() {
     if (!selectedRef && visibleNodes[0]) setSelectedRef(visibleNodes[0].ref);
   }, [selectedRef, visibleNodes]);
   const selectedNode = visibleNodes.find((item) => item.ref === selectedRef);
-  const selectedExecution = view === 'published' ? executions.find((item) => item.nodeRef === selectedRef) : undefined;
-  const nodeComments = view === 'published'
-    ? comments.filter((item) => item.requestId === requestId && item.nodeRef === selectedRef)
-    : [];
+  // 执行态与沟通记录按节点 ref 存储、与版本无关，正式图和快照展示同一份。
+  const selectedExecution = executions.find((item) => item.nodeRef === selectedRef);
+  const nodeComments = comments.filter((item) => item.requestId === requestId && item.nodeRef === selectedRef);
   // 沟通记录面板只出现在有执行态的选中节点上，因此其余情况不必发起请求。
   useEffect(() => {
     if (!selectedExecution || !selectedRef) return;
@@ -218,8 +217,8 @@ export default function RequestDetailPage() {
                 <div className="wl-published-graph-canvas">
                   <TaskGraphViewerCanvas
                     payload={displayPayload!}
-                    executions={view === 'snapshot' ? [] : executions}
-                    developers={view === 'snapshot' ? [] : developers}
+                    executions={executions}
+                    developers={developers}
                     selectedNodeId={selectedRef || null}
                     onNodeClick={(nodeId) => { if (visibleNodes.some((node) => node.ref === nodeId)) setSelectedRef(nodeId); }}
                   />
