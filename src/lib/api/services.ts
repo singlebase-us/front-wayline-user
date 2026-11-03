@@ -26,6 +26,11 @@ import type {
   OrganizationRole,
   OrganizationStatus,
   PageQuery,
+  ServicePointAccount,
+  ServicePointDeduction,
+  ServicePointEntryKind,
+  ServicePointLedgerEntry,
+  ServicePointUsage,
   TaskExecutionDocument,
   TaskGraphDocument,
   TaskGraphVersionPayload,
@@ -187,6 +192,29 @@ export const taskCommentsApi = {
       apiClient.get(`${hubBase}/delivery-requests/${id}/task-graph/comments`, {
         params: { node_refs: nodeRefs.join(',') },
       }),
+    ),
+};
+
+/** 服务工时对 Hub User 只读：充值、调整和扣除只能由交付团队在后台完成。 */
+export const servicePointsApi = {
+  account: (organizationId: string) =>
+    dataOf<ServicePointAccount>(apiClient.get(`${hubBase}/organizations/${organizationId}/service-point-account`)),
+  listEntries: (organizationId: string, query: PageQuery & { kind?: ServicePointEntryKind } = {}) =>
+    dataOf<CursorPage<ServicePointLedgerEntry>>(
+      apiClient.get(`${hubBase}/organizations/${organizationId}/service-point-entries`, { params: compactParams(query) }),
+    ),
+  usage: (requestId: string) =>
+    dataOf<ServicePointUsage>(apiClient.get(`${hubBase}/delivery-requests/${requestId}/service-point-usage`)),
+  listRequestDeductions: (requestId: string, query: PageQuery = {}) =>
+    dataOf<CursorPage<ServicePointDeduction>>(
+      apiClient.get(`${hubBase}/delivery-requests/${requestId}/deductions`, { params: compactParams(query) }),
+    ),
+  listNodeDeductions: (requestId: string, nodeRef: string, query: PageQuery = {}) =>
+    dataOf<CursorPage<ServicePointDeduction>>(
+      apiClient.get(
+        `${hubBase}/delivery-requests/${requestId}/task-graph/nodes/${encodeURIComponent(nodeRef)}/deductions`,
+        { params: compactParams(query) },
+      ),
     ),
 };
 

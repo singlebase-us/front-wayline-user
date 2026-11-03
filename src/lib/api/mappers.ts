@@ -15,6 +15,11 @@ import type {
   TaskNodeCommentWithAuthor as ApiTaskNodeCommentWithAuthor,
   DeliveryRequest as ApiDeliveryRequest,
   DeliveryRequestListItem as ApiDeliveryRequestListItem,
+  CursorPage,
+  ServicePointAccount as ApiServicePointAccount,
+  ServicePointDeduction as ApiServicePointDeduction,
+  ServicePointLedgerEntry as ApiServicePointLedgerEntry,
+  ServicePointUsage as ApiServicePointUsage,
 } from './types';
 import {
   formatDuration,
@@ -34,6 +39,13 @@ import {
   type TaskGroup,
   type TaskComment,
 } from '@/domain/workbench';
+import type {
+  CursorList,
+  ServicePointAccount,
+  ServicePointDeduction,
+  ServicePointEntry,
+  ServicePointUsage,
+} from '@/domain/service-points';
 
 export function mapHubUser(user: HubUserIdentity): HubUser {
   return {
@@ -258,5 +270,72 @@ export function mapReviewDiff(diff: DeliveryRequestVersionDiff): ReviewDiff {
         updated: diff.edges.updated,
       },
     },
+  };
+}
+
+export function mapCursorPage<T, U>(page: CursorPage<T>, mapItem: (item: T) => U): CursorList<U> {
+  return { items: page.items.map(mapItem), nextCursor: page.next_cursor };
+}
+
+export function mapServicePointAccount(account: ApiServicePointAccount): ServicePointAccount {
+  return {
+    organizationId: account.organization_id,
+    balancePoints: account.balance_points,
+    updatedAt: account.updated_at,
+  };
+}
+
+export function mapServicePointEntry(entry: ApiServicePointLedgerEntry): ServicePointEntry {
+  return {
+    id: entry.id,
+    kind: entry.kind,
+    points: entry.points,
+    requestId: entry.delivery_request_id,
+    nodeRef: entry.node_ref,
+    workMinutes: entry.work_minutes,
+    rate: entry.rate_type !== null && entry.multiplier_bp !== null
+      ? { type: entry.rate_type, multiplierBp: entry.multiplier_bp }
+      : null,
+    note: entry.note,
+    createdAt: entry.created_at,
+  };
+}
+
+export function mapServicePointDeduction(deduction: ApiServicePointDeduction): ServicePointDeduction {
+  return {
+    id: deduction.id,
+    requestId: deduction.delivery_request_id,
+    nodeRef: deduction.node_ref,
+    workMinutes: deduction.work_minutes,
+    rate: { type: deduction.rate_type, multiplierBp: deduction.multiplier_bp },
+    // 扣费记录沿用流水的带符号点数（扣除为负）；页面统一展示为"扣掉了多少点"。
+    chargedPoints: Math.abs(deduction.points),
+    note: deduction.note,
+    createdAt: deduction.created_at,
+  };
+}
+
+export function mapServicePointUsage(usage: ApiServicePointUsage): ServicePointUsage {
+  const nodes = usage.nodes.map((node) => ({
+    nodeRef: node.node_ref,
+    estimatedMinutes: node.estimated_minutes,
+    deductedMinutes: node.deducted_minutes,
+    remainingMinutes: node.remaining_minutes,
+    deductedPoints: node.deducted_points,
+    deductible: node.deductible,
+    overEstimate: node.estimated_minutes !== null && node.deducted_minutes > node.estimated_minutes,
+  }));
+  const listedMinutes = nodes.reduce((sum, node) => sum + node.deductedMinutes, 0);
+  return {
+    requestId: usage.delivery_request_id,
+    publishedVersionId: usage.published_version_id,
+    account: mapServicePointAccount(usage.account),
+    nodes,
+    totals: {
+      estimatedMinutes: usage.totals.estimated_minutes,
+      deductedMinutes: usage.totals.deducted_minutes,
+      deductedPoints: usage.totals.deducted_points,
+    },
+    removedTaskMinutes: Math.max(0, usage.totals.deducted_minutes - listedMinutes),
   };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { mapDeliveryRequestListItem, mapDeliveryVersion, mapDeveloperProfile, mapOrganizationInvitation, mapOrganizationMember, mapReviewDiff, mapTaskComments, mapTaskGraph } from './mappers';
-import type { CreatedOrganizationInvitation, DeliveryRequestListItem, DeliveryRequestVersionDiff, DeliveryRequestVersionSummary, DeveloperProfile, OrganizationInvitation, TaskGraphDocument, TaskNodeCommentWithAuthor } from './types';
+import { mapCursorPage, mapServicePointAccount, mapServicePointDeduction, mapServicePointEntry, mapServicePointUsage, mapDeliveryRequestListItem, mapDeliveryVersion, mapDeveloperProfile, mapOrganizationInvitation, mapOrganizationMember, mapReviewDiff, mapTaskComments, mapTaskGraph } from './mappers';
+import type { ServicePointDeduction as ApiServicePointDeduction, ServicePointLedgerEntry, ServicePointUsage, CreatedOrganizationInvitation, DeliveryRequestListItem, DeliveryRequestVersionDiff, DeliveryRequestVersionSummary, DeveloperProfile, OrganizationInvitation, TaskGraphDocument, TaskNodeCommentWithAuthor } from './types';
 
 const profile: DeveloperProfile = {
   id: 'developer-1',
@@ -178,5 +178,73 @@ describe('organization access mappers', () => {
       role: 'collaborator',
       joinedAt: '2026-10-24T08:00:00.000Z',
     });
+  });
+});
+
+describe('service time mappers', () => {
+  it('maps an organization that has never been funded', () => {
+    expect(mapServicePointAccount({
+      organization_id: 'organization-1', balance_points: 0, lock_version: 0, updated_at: null,
+    })).toEqual({ organizationId: 'organization-1', balancePoints: 0, updatedAt: null });
+  });
+
+  it('keeps the signed ledger points and snapshots the weekend rate on task deductions', () => {
+    const entry: ServicePointLedgerEntry = {
+      id: 'entry-1', kind: 'task_deduction', points: -90, delivery_request_id: 'request-1', node_ref: 'n_TASK001',
+      work_minutes: 60, rate_type: 'weekend', multiplier_bp: 15_000, note: 'Saturday release', created_at: '2026-11-01T10:00:00.000Z',
+    };
+
+    expect(mapServicePointEntry(entry)).toEqual({
+      id: 'entry-1', kind: 'task_deduction', points: -90, requestId: 'request-1', nodeRef: 'n_TASK001',
+      workMinutes: 60, rate: { type: 'weekend', multiplierBp: 15_000 }, note: 'Saturday release', createdAt: '2026-11-01T10:00:00.000Z',
+    });
+  });
+
+  it('maps a top-up without task fields', () => {
+    const mapped = mapServicePointEntry({
+      id: 'entry-2', kind: 'grant', points: 1_800, delivery_request_id: null, node_ref: null,
+      work_minutes: null, rate_type: null, multiplier_bp: null, note: 'Week of 2026-11-02', created_at: '2026-11-02T00:00:00.000Z',
+    });
+
+    expect(mapped).toMatchObject({ kind: 'grant', points: 1_800, requestId: null, nodeRef: null, workMinutes: null, rate: null });
+  });
+
+  it('reports a deduction as the positive number of points charged', () => {
+    const deduction: ApiServicePointDeduction = {
+      id: 'deduction-1', delivery_request_id: 'request-1', node_ref: 'n_TASK001', work_minutes: 1,
+      rate_type: 'weekend', multiplier_bp: 15_000, points: -2, note: '', created_at: '2026-11-01T10:00:00.000Z',
+    };
+
+    expect(mapServicePointDeduction(deduction)).toEqual({
+      id: 'deduction-1', requestId: 'request-1', nodeRef: 'n_TASK001', workMinutes: 1,
+      rate: { type: 'weekend', multiplierBp: 15_000 }, chargedPoints: 2, note: '', createdAt: '2026-11-01T10:00:00.000Z',
+    });
+  });
+
+  it('flags usage beyond a reduced estimate and the time recorded on removed tasks', () => {
+    const usage: ServicePointUsage = {
+      delivery_request_id: 'request-1',
+      published_version_id: 'version-2',
+      account: { organization_id: 'organization-1', balance_points: 600, lock_version: 3, updated_at: '2026-11-01T10:00:00.000Z' },
+      nodes: [
+        { node_ref: 'n_TASK001', estimated_minutes: 60, deducted_minutes: 90, remaining_minutes: 0, deducted_points: 135, deductible: false },
+        { node_ref: 'n_TASK002', estimated_minutes: 120, deducted_minutes: 30, remaining_minutes: 90, deducted_points: 30, deductible: true },
+        { node_ref: 'n_TASK003', estimated_minutes: null, deducted_minutes: 0, remaining_minutes: null, deducted_points: 0, deductible: false },
+      ],
+      totals: { estimated_minutes: 180, deducted_minutes: 165, deducted_points: 210 },
+    };
+
+    const mapped = mapServicePointUsage(usage);
+
+    expect(mapped.nodes.map((node) => node.overEstimate)).toEqual([true, false, false]);
+    expect(mapped.nodes[2]).toMatchObject({ estimatedMinutes: null, remainingMinutes: null, deductible: false });
+    expect(mapped.totals).toEqual({ estimatedMinutes: 180, deductedMinutes: 165, deductedPoints: 210 });
+    expect(mapped.removedTaskMinutes).toBe(45);
+    expect(mapped.account).toEqual({ organizationId: 'organization-1', balancePoints: 600, updatedAt: '2026-11-01T10:00:00.000Z' });
+  });
+
+  it('maps a cursor page into the camelCase list shape', () => {
+    expect(mapCursorPage({ items: [1, 2], next_cursor: 'next' }, (value) => value * 2)).toEqual({ items: [2, 4], nextCursor: 'next' });
+    expect(mapCursorPage({ items: [], next_cursor: null }, String)).toEqual({ items: [], nextCursor: null });
   });
 });

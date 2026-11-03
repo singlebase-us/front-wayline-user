@@ -273,6 +273,55 @@ describe('Hub User API services', () => {
       decision: 'approve',
     });
   });
+
+  it('reads service time through Hub User endpoints located by resource id only', async () => {
+    const { apiClient } = await import('./client');
+    const services = await import('./services');
+    const requests: InternalAxiosRequestConfig[] = [];
+    apiClient.defaults.adapter = async (config): Promise<AxiosResponse> => {
+      requests.push(config);
+      return {
+        data: { code: 0, message: 'ok', data: { items: [], next_cursor: null } },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    };
+
+    await services.servicePointsApi.account('organization-id');
+    await services.servicePointsApi.listEntries('organization-id', { kind: 'task_deduction', limit: 20 });
+    await services.servicePointsApi.listEntries('organization-id', { cursor: 'next', kind: undefined });
+    await services.servicePointsApi.usage('request-id');
+    await services.servicePointsApi.listRequestDeductions('request-id', { limit: 20 });
+    await services.servicePointsApi.listNodeDeductions('request-id', 'n_ABCDEF', { cursor: 'next' });
+
+    expect(requests.map(({ method }) => method)).toEqual(['get', 'get', 'get', 'get', 'get', 'get']);
+    expect(requests.map(({ url }) => url)).toEqual([
+      '/hub/api/v1/organizations/organization-id/service-point-account',
+      '/hub/api/v1/organizations/organization-id/service-point-entries',
+      '/hub/api/v1/organizations/organization-id/service-point-entries',
+      '/hub/api/v1/delivery-requests/request-id/service-point-usage',
+      '/hub/api/v1/delivery-requests/request-id/deductions',
+      '/hub/api/v1/delivery-requests/request-id/task-graph/nodes/n_ABCDEF/deductions',
+    ]);
+    expect(requests[1].params).toEqual({ kind: 'task_deduction', limit: 20 });
+    expect(requests[2].params).toEqual({ cursor: 'next' });
+    expect(requests[0].params).toBeUndefined();
+    expect(requests[3].params).toBeUndefined();
+    expect(requests[4].params).toEqual({ limit: 20 });
+    expect(requests[5].params).toEqual({ cursor: 'next' });
+    // 后端按 UUID 定位需求与节点，不再接受 organization_id 查询参数。
+    for (const request of requests) expect(request.params ?? {}).not.toHaveProperty('organization_id');
+  });
+
+  it('keeps service time read-only for Hub Users', async () => {
+    const { servicePointsApi } = await import('./services');
+
+    expect(Object.keys(servicePointsApi).sort()).toEqual([
+      'account', 'listEntries', 'listNodeDeductions', 'listRequestDeductions', 'usage',
+    ]);
+  });
 });
 
 function memberView() {

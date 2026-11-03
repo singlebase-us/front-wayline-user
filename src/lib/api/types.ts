@@ -316,3 +316,63 @@ export interface DeliveryRequestVersionDiff {
     }>;
   };
 }
+
+export type ServicePointEntryKind = 'grant' | 'adjustment' | 'task_deduction';
+export type ServiceRateType = 'workday' | 'weekend';
+
+/** 1 点 = 1 分钟；组织尚未充值时 `updated_at` 为 null、余额为 0。 */
+export interface ServicePointAccount {
+  organization_id: string;
+  balance_points: number;
+  lock_version: number;
+  updated_at: string | null;
+}
+
+/** 组织流水：`points` 带符号，入账为正、扣除为负；任务字段只在 task_deduction 上出现。 */
+export interface ServicePointLedgerEntry {
+  id: string;
+  kind: ServicePointEntryKind;
+  points: number;
+  delivery_request_id: string | null;
+  node_ref: string | null;
+  work_minutes: number | null;
+  rate_type: ServiceRateType | null;
+  multiplier_bp: number | null;
+  note: string;
+  created_at: string;
+}
+
+/** 扣费记录直接取自流水行，`points` 与流水一致为负数。 */
+export interface ServicePointDeduction {
+  id: string;
+  delivery_request_id: string;
+  node_ref: string;
+  work_minutes: number;
+  rate_type: ServiceRateType;
+  multiplier_bp: number;
+  points: number;
+  note: string;
+  created_at: string;
+}
+
+export interface ServicePointUsageNode {
+  node_ref: string;
+  estimated_minutes: number | null;
+  deducted_minutes: number;
+  remaining_minutes: number | null;
+  deducted_points: number;
+  deductible: boolean;
+}
+
+export interface ServicePointUsage {
+  delivery_request_id: string;
+  published_version_id: string;
+  account: ServicePointAccount;
+  nodes: ServicePointUsageNode[];
+  /** `deducted_*` 含已从正式版本删除的节点上的历史扣除，`estimated_minutes` 只统计当前节点。 */
+  totals: {
+    estimated_minutes: number;
+    deducted_minutes: number;
+    deducted_points: number;
+  };
+}

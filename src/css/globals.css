@@ -705,6 +705,44 @@ a { color: inherit; text-decoration: none; }
 .wl-invite-link code { flex: 1; overflow-x: auto; color: #b4b4b4; font-size: 11px; white-space: nowrap; }
 .wl-invite-note { margin: 10px 0 0; color: #606060; font-size: 10px; }
 .wl-quiet-note { margin: 0; padding: 14px 0; color: #505050; font-size: 11px; }
+/* 服务工时：余额、流水与按任务使用情况，均为只读。 */
+.wl-service-balance { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.wl-service-balance > div { display: flex; flex-direction: column; gap: 4px; }
+.wl-service-balance span { color: #606060; font-size: 9px; letter-spacing: .12em; text-transform: uppercase; }
+.wl-service-balance strong { font-size: 34px; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.wl-service-balance small { color: #7e7e7e; font-size: 11px; }
+.wl-service-balance p { margin: 0; color: #606060; font-size: 10px; }
+.wl-service-ledger { margin-top: 22px; }
+.wl-service-ledger__toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.wl-service-ledger__toolbar h3 { margin: 0; font-size: 13px; }
+.wl-ledger-list { margin: 0; padding: 0; list-style: none; border-block: 1px solid #202020; }
+.wl-ledger-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 110px; gap: 16px; align-items: center; padding: 12px 0; border-bottom: 1px solid #202020; }
+.wl-ledger-row:last-child { border-bottom: 0; }
+.wl-ledger-row__main { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.wl-ledger-row__main strong { font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.wl-ledger-row__main a { text-decoration: underline; text-underline-offset: 3px; }
+.wl-ledger-row__main small { color: #606060; font-size: 9px; }
+.wl-ledger-row__main p { margin: 2px 0 0; color: #b4b4b4; font-size: 11px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.wl-ledger-row__amount { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-variant-numeric: tabular-nums; }
+.wl-ledger-row__amount strong { font-size: 14px; }
+.wl-ledger-row__amount.is-debit strong { color: #b4b4b4; }
+.wl-ledger-row__amount small { color: #606060; font-size: 9px; }
+.wl-rate-tag { padding: 2px 7px; border: 1px solid #3a3a3a; color: #b4b4b4; font-size: 9px; white-space: nowrap; }
+.wl-rate-tag.is-weekend { border-color: #da5c2c; color: #da5c2c; }
+.wl-service-panel { display: flex; flex-direction: column; gap: 20px; }
+.wl-service-panel .wl-loader { margin-inline: auto; }
+.wl-service-history { padding-block: 8px; }
+.wl-service-history__heading { gap: 16px; }
+.wl-usage-table { border: 1px solid #202020; background: #111; }
+.wl-usage-table__head, .wl-usage-row, .wl-usage-table__total { display: grid; grid-template-columns: minmax(200px, 1.6fr) repeat(4, minmax(88px, 1fr)); align-items: center; gap: 14px; padding: 11px 16px; font-variant-numeric: tabular-nums; }
+.wl-usage-table__head { border-bottom: 1px solid #202020; color: #505050; font-size: 9px; text-transform: uppercase; }
+.wl-usage-row { width: 100%; border: 0; border-bottom: 1px solid #202020; border-left: 2px solid transparent; background: none; color: #d9d9d9; text-align: left; font-size: 11px; cursor: pointer; }
+.wl-usage-row:hover { background: #191919; }
+.wl-usage-row.is-active { border-left-color: #da5c2c; background: #151515; }
+.wl-usage-row__task { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.wl-usage-row__task strong { overflow: hidden; font-size: 12px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.wl-usage-row__task em { width: fit-content; padding: 1px 5px; border: 1px solid #da5c2c; color: #da5c2c; font-size: 8px; font-style: normal; }
+.wl-usage-table__total { color: #eee; font-size: 11px; font-weight: 600; }
 .wl-error-code { color: #202020; font-size: clamp(80px, 20vw, 180px); font-weight: 700; line-height: .8; }
 
 @media (max-width: 1100px) {
@@ -765,6 +803,8 @@ a { color: inherit; text-decoration: none; }
   .wl-request-row { grid-template-columns: 1fr auto 20px; }
   .wl-request-row__id, .wl-request-row time { display: none; }
   .wl-request-table { overflow-x: auto; }
+  .wl-usage-table { overflow-x: auto; }
+  .wl-usage-table__head, .wl-usage-row, .wl-usage-table__total { min-width: 620px; }
   .wl-request-table__head, .wl-request-table__row { min-width: 780px; }
   .wl-request-tree__head { grid-template-columns: 1fr 100px 20px; padding-left: 64px; }
   .wl-request-tree__head span:nth-child(3) { display: none; }
@@ -802,6 +842,9 @@ a { color: inherit; text-decoration: none; }
   .wl-search { width: 100%; }
   .wl-segmented { overflow-x: auto; }
   .wl-compact-select { width: 100%; }
+  .wl-service-balance, .wl-service-ledger__toolbar, .wl-service-history__heading { align-items: stretch; flex-direction: column; }
+  .wl-ledger-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .wl-ledger-row > .wl-rate-tag, .wl-ledger-row > span:empty { grid-row: 2; width: fit-content; }
   .wl-detail-stats { grid-template-columns: 1fr; }
   .wl-detail-stats > div { border-right: 0; border-bottom: 1px solid #202020; }
   .wl-social-grid, .wl-form-grid { grid-template-columns: 1fr; }

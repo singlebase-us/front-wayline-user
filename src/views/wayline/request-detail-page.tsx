@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { Field } from '@/components/wayline/field';
+import { RequestServiceTime } from '@/components/wayline/request-service-time';
 import { StatusMark } from '@/components/wayline/status-mark';
 import { TaskGraphViewerCanvas } from '@/components/wayline/task-graph-editor-canvas';
 import { useWorkbench } from '@/context/workbench-context';
@@ -16,7 +17,7 @@ import { formatDateTime, formatDuration, type TaskGraphVersionPayload, type Task
 import { cn } from '@/lib/utils';
 import { userFacingError } from '@/lib/api/user-facing-error';
 
-type Tab = 'graph' | 'activity' | 'versions';
+type Tab = 'graph' | 'activity' | 'versions' | 'service';
 type GraphView = 'published' | 'snapshot';
 
 interface InspectableNode {
@@ -34,7 +35,8 @@ export default function RequestDetailPage() {
   const { requests, groups, graphs, executions, developers, comments, versions, changes, updateRequestContent, restoreGraphVersion, loadRequestDetails, loadNodeComments, loadVersion } = useWorkbench();
   const request = requests.find((item) => item.id === requestId);
   const graph = graphs.find((item) => item.requestId === requestId);
-  const [tab, setTab] = useState<Tab>('graph');
+  // 组织服务工时流水会带 ?tab=service 链接到这里，直接打开对应标签。
+  const [tab, setTab] = useState<Tab>(() => searchParams.get('tab') === 'service' ? 'service' : 'graph');
   const view: GraphView = searchParams.get('snapshot') === 'true' ? 'snapshot' : 'published';
   const [selectedRef, setSelectedRef] = useState(graph?.nodes[0]?.ref ?? '');
   const [commentsStatus, setCommentsStatus] = useState<'loading' | 'ready' | 'error'>('ready');
@@ -147,6 +149,17 @@ export default function RequestDetailPage() {
     return Math.round((graph.nodes.filter((node) => executions.find((item) => item.nodeRef === node.ref)?.status === 'completed').length / graph.nodes.length) * 100);
   }, [executions, graph]);
 
+  // 扣费记录按节点身份累计，节点可能已从正式计划删除；依次从正式图和已加载的版本里找标题。
+  const serviceTaskTitle = (nodeRef: string): string => {
+    const publishedNode = graph?.nodes.find((node) => node.ref === nodeRef);
+    if (publishedNode) return t(`mock.nodes.${nodeRef}.title`, { defaultValue: publishedNode.title });
+    for (const version of requestVersions) {
+      const versionNode = version.versionPayload?.graph.nodes.find((node) => node.ref === nodeRef);
+      if (versionNode) return versionNode.attributes.title;
+    }
+    return graph ? t('serviceTime.removedTask') : t('requestDetail.nodeLabel');
+  };
+
   const openContentEditor = () => {
     if (!request) return;
     setContentTitle(request.title);
@@ -201,6 +214,7 @@ export default function RequestDetailPage() {
         <button className={cn(tab === 'graph' && 'is-active')} onClick={() => setTab('graph')}>{t('requestDetail.graph')}</button>
         <button className={cn(tab === 'activity' && 'is-active')} onClick={() => setTab('activity')}>{t('requestDetail.activity')}</button>
         <button className={cn(tab === 'versions' && 'is-active')} onClick={() => setTab('versions')}>{t('requestDetail.versions')}</button>
+        <button className={cn(tab === 'service' && 'is-active')} onClick={() => setTab('service')}>{t('serviceTime.tab')}</button>
       </div>
       {tab === 'graph' && (
         <div className="wl-graph-layout">
@@ -231,6 +245,7 @@ export default function RequestDetailPage() {
         </div>
       )}
       {tab === 'activity' && <ActivityTimeline graph={graph} executions={executions} />}
+      {tab === 'service' && <RequestServiceTime requestId={request.id} taskTitle={serviceTaskTitle} />}
       {tab === 'versions' && <VersionHistory versions={requestVersions} publishedId={request.publishedVersionId} currentId={request.currentVersionId} onRestore={(versionId) => { void restoreGraphVersion(request.id, versionId).then(() => toast.success(t('requestDetail.restored'))).catch((error: unknown) => toast.error(userFacingError(error, t))); }} />}
       <Dialog open={contentOpen} onOpenChange={(open) => { if (!contentSubmitting) setContentOpen(open); }}><DialogContent className="wl-dialog-wide"><DialogHeader><div className="wl-eyebrow">{t('requestDetail.editContentLabel')}</div><DialogTitle>{t('requestDetail.editContentTitle')}</DialogTitle><DialogDescription>{t('requestDetail.editContentDescription')}</DialogDescription></DialogHeader><form className="wl-form-stack" onSubmit={submitContent} aria-busy={contentSubmitting}><Field label={t('requestDetail.contentTitle')}><Input value={contentTitle} onChange={(event) => setContentTitle(event.target.value)} maxLength={255} required disabled={contentSubmitting} /></Field><Field label={t('requestDetail.contentDescription')}><Textarea rows={7} value={contentDescription} onChange={(event) => setContentDescription(event.target.value)} maxLength={20000} disabled={contentSubmitting} /></Field><DialogFooter><Button type="button" variant="outline" onClick={() => setContentOpen(false)} disabled={contentSubmitting}>{t('common.cancel')}</Button><Button type="submit" className="wl-primary-button" disabled={!contentTitle.trim() || contentSubmitting}><PencilLine />{t(contentSubmitting ? 'requestDetail.savingContent' : 'requestDetail.saveContent')}</Button></DialogFooter></form></DialogContent></Dialog>
     </div>

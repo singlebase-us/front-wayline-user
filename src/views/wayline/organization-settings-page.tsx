@@ -17,6 +17,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { CreateOrganizationDialog } from '@/components/wayline/create-organization-dialog';
 import { InviteMemberDialog } from '@/components/wayline/invite-member-dialog';
+import { OrganizationServiceTime } from '@/components/wayline/organization-service-time';
 import { Field } from '@/components/wayline/field';
 import { PageHeading } from '@/components/wayline/page-heading';
 import { useWorkbench } from '@/context/workbench-context';
@@ -78,6 +79,7 @@ export default function OrganizationSettingsPage() {
         <section className="wl-settings-card"><div className="wl-settings-card__heading"><div><h2>{t('organization.basics')}</h2><p>{t('organization.basicsDescription')}</p></div><Building2 /></div><div className="wl-form-grid"><Field label={t('organization.name')}><Input value={name} onChange={(event) => setName(event.target.value)} maxLength={255} required /></Field><Field label={t('organization.role')}><Input value={currentOrganization?.currentUserRole === 'owner' ? t('organization.ownerRole') : t('organization.collaboratorRole')} disabled /></Field></div><Button className="wl-primary-button" type="submit">{t('organization.save')}</Button></section>
         <section className="wl-settings-card"><div className="wl-settings-card__heading"><div><h2>{t('organization.statusAndAccess')}</h2><p>{t('organization.statusDescription')}</p></div><ShieldCheck /></div><dl className="wl-org-facts"><div><dt>{t('organization.status')}</dt><dd><span className="wl-status"><span>·</span>{currentOrganization ? t(`organization.${currentOrganization.status}`) : '—'}</span></dd></div><div><dt>{t('organization.yourAccess')}</dt><dd>{t(currentOrganization?.currentUserRole === 'owner' ? 'organization.ownerAccess' : 'organization.collaboratorAccess')}</dd></div></dl><div className="wl-integrity-note"><span>{t('organization.guardrailLabel')}</span> {t('organization.guardrail')}</div></section>
       </form>
+      <OrganizationServiceTime organizationId={currentOrganization?.id ?? null} />
       <div className="wl-settings-grid">
         <section className="wl-settings-card">
           <div className="wl-settings-card__heading"><div><h2>{t('organization.members')}</h2><p>{t('organization.membersDescription')}</p></div><Users /></div>
