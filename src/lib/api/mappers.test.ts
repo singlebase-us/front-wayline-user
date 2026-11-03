@@ -240,7 +240,8 @@ describe('service time mappers', () => {
     expect(mapped.nodes[2]).toMatchObject({ estimatedMinutes: null, remainingMinutes: null, deductible: false });
     expect(mapped.totals).toEqual({ estimatedMinutes: 180, deductedMinutes: 165, deductedPoints: 210 });
     expect(mapped.removedTaskMinutes).toBe(45);
-    expect(mapped.account).toEqual({ organizationId: 'organization-1', balancePoints: 600, updatedAt: '2026-11-01T10:00:00.000Z' });
+    // The request view shows only this request's service time, never the organization balance.
+    expect(mapped).not.toHaveProperty('account');
   });
 
   it('maps a cursor page into the camelCase list shape', () => {

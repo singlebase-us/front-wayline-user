@@ -46,18 +46,17 @@ function UsageOverview({ usage, taskTitle, selectedRef, onSelect }: {
 }) {
   const { t } = useTranslation();
   const format = useServiceTimeFormat();
-  const { totals, account } = usage;
+  const { totals } = usage;
   const percent = totals.estimatedMinutes > 0
     ? Math.min(100, Math.round((totals.deductedMinutes / totals.estimatedMinutes) * 100))
     : 0;
 
   return (
     <>
-      <div className="wl-detail-stats">
+      <div className="wl-detail-stats wl-detail-stats--three">
         <div><span>{t('serviceTime.usedTotal')}</span><strong>{format.duration(totals.deductedMinutes)}</strong><div className="wl-progress"><i style={{ width: `${percent}%` }} /></div><small>{t('serviceTime.usedOfEstimate', { percent })}</small></div>
         <div><span>{t('serviceTime.estimatedTotal')}</span><strong>{format.duration(totals.estimatedMinutes)}</strong><small>{t('serviceTime.estimatedHint')}</small></div>
         <div><span>{t('serviceTime.pointsCharged')}</span><strong>{format.points(totals.deductedPoints)}</strong><small>{t('serviceTime.pointsChargedHint')}</small></div>
-        <div><span>{t('serviceTime.orgBalance')}</span><strong>{format.duration(account.balancePoints)}</strong><small>{format.points(account.balancePoints)}</small></div>
       </div>
       <section className="wl-section">
         <div className="wl-section-heading"><div><div className="wl-eyebrow">{t('serviceTime.usageLabel')}</div><h2>{t('serviceTime.usageTitle')}</h2></div><span>{usage.nodes.length ? t('serviceTime.usageHint') : ''}</span></div>

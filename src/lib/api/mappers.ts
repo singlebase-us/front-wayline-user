@@ -329,7 +329,6 @@ export function mapServicePointUsage(usage: ApiServicePointUsage): ServicePointU
   return {
     requestId: usage.delivery_request_id,
     publishedVersionId: usage.published_version_id,
-    account: mapServicePointAccount(usage.account),
     nodes,
     totals: {
       estimatedMinutes: usage.totals.estimated_minutes,

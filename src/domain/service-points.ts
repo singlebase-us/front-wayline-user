@@ -54,7 +54,6 @@ export interface ServicePointUsageNode {
 export interface ServicePointUsage {
   requestId: string;
   publishedVersionId: string;
-  account: ServicePointAccount;
   nodes: ServicePointUsageNode[];
   totals: {
     estimatedMinutes: number;
