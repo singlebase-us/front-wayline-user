@@ -227,9 +227,9 @@ describe('service time mappers', () => {
       published_version_id: 'version-2',
       account: { organization_id: 'organization-1', balance_points: 600, lock_version: 3, updated_at: '2026-11-01T10:00:00.000Z' },
       nodes: [
-        { node_ref: 'n_TASK001', estimated_minutes: 60, deducted_minutes: 90, remaining_minutes: 0, deducted_points: 135, deductible: false },
-        { node_ref: 'n_TASK002', estimated_minutes: 120, deducted_minutes: 30, remaining_minutes: 90, deducted_points: 30, deductible: true },
-        { node_ref: 'n_TASK003', estimated_minutes: null, deducted_minutes: 0, remaining_minutes: null, deducted_points: 0, deductible: false },
+        { node_ref: 'n_TASK001', estimated_minutes: 60, deducted_minutes: 90, remaining_minutes: 0, deducted_points: 135, deductible: false, not_deductible_reason: 'quota_exhausted' },
+        { node_ref: 'n_TASK002', estimated_minutes: 120, deducted_minutes: 30, remaining_minutes: 90, deducted_points: 30, deductible: true, not_deductible_reason: null },
+        { node_ref: 'n_TASK003', estimated_minutes: null, deducted_minutes: 0, remaining_minutes: null, deducted_points: 0, deductible: false, not_deductible_reason: 'no_estimate' },
       ],
       totals: { estimated_minutes: 180, deducted_minutes: 165, deducted_points: 210 },
     };

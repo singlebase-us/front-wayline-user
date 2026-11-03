@@ -362,6 +362,8 @@ export interface ServicePointUsageNode {
   remaining_minutes: number | null;
   deducted_points: number;
   deductible: boolean;
+  /** 不可扣除的原因（no_estimate / quota_exhausted），可扣除时为 null；扣除只由 Admin 操作。 */
+  not_deductible_reason: 'no_estimate' | 'quota_exhausted' | null;
 }
 
 export interface ServicePointUsage {
