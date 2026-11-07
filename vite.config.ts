@@ -16,5 +16,13 @@ export default defineConfig({
     },
   },
   plugins: [react()],
+  build: {
+    rolldownOptions: {
+      output: {
+        // Shared chunks can form cycles; initialize modules before their consumers run.
+        strictExecutionOrder: true,
+      },
+    },
+  },
 });
 
