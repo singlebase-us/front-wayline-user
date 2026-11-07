@@ -15,6 +15,7 @@ import { buildTaskGraphApprovalPreview } from '@/domain/task-graph-approval-prev
 import { formatDateTime } from '@/domain/workbench';
 import { userFacingError } from '@/lib/api/user-facing-error';
 import { PageSkeleton } from '@/components/wayline/skeletons';
+import { useDataRefresh } from '@/hooks/use-data-refresh';
 
 export default function ReviewPage() {
   const { t, i18n } = useTranslation();
@@ -23,9 +24,9 @@ export default function ReviewPage() {
     requests,
     changes,
     versions,
-    executions,
+    executionsByRequest,
     developers,
-    reviewDiff,
+    reviewDiffs,
     loadRequestDetails,
     loadReview,
     loadVersion,
@@ -34,6 +35,8 @@ export default function ReviewPage() {
     withdrawChange,
     user,
   } = useWorkbench();
+  const executions = executionsByRequest[requestId] ?? [];
+  const reviewDiff = reviewDiffs[JSON.stringify([requestId, changeId])];
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [loading, setLoading] = useState(true);
@@ -43,10 +46,11 @@ export default function ReviewPage() {
   const baseline = versions.find((item) => item.id === change?.baselineVersionId);
   const candidate = versions.find((item) => item.id === change?.candidateVersionId);
   const approvalPreview = useMemo(
-    () => baseline?.versionPayload ? buildTaskGraphApprovalPreview(baseline.versionPayload, reviewDiff.graph) : null,
-    [baseline, reviewDiff.graph],
+    () => baseline?.versionPayload && reviewDiff ? buildTaskGraphApprovalPreview(baseline.versionPayload, reviewDiff.graph) : null,
+    [baseline, reviewDiff],
   );
   const baselineVersionId = baseline && !baseline.versionPayload ? baseline.id : null;
+  const diffRefresh = useDataRefresh<HTMLElement>(reviewDiff, `${requestId}:${changeId}`);
 
   useEffect(() => {
     // 版本列表只含摘要，基线不是当前/发布版本时需单独读取任务图。
@@ -70,7 +74,7 @@ export default function ReviewPage() {
   // A new preview opens on the whole plan; the reader then zooms in from the task tree.
   useEffect(() => { setSelectedPreviewNodeRef(null); }, [approvalPreview]);
 
-  if (!request || !change) return loading
+  if (!request || !change || !reviewDiff) return loading
     ? <PageSkeleton />
     : <div className="wl-centered-page"><h1>{t('review.notFound')}</h1><Link to="/requests">{t('review.backToList')}</Link></div>;
   const actionable = change.status === 'waiting_review';
@@ -111,6 +115,7 @@ export default function ReviewPage() {
           <div className="wl-approval-preview__layout">
             <div className="wl-approval-preview__canvas">
               <TaskGraphViewerCanvas
+                key={`${requestId}:${changeId}`}
                 payload={approvalPreview.payload}
                 changes={approvalPreview.changes}
                 executions={executions}
@@ -125,7 +130,7 @@ export default function ReviewPage() {
           </div>
         </section>
       )}
-      <section className="wl-diff-section"><div className="wl-section-heading"><div><h2>{t('review.changesTitle')}</h2></div><span>+{reviewDiff.added.length} ~{reviewDiff.updated.length} -{reviewDiff.removed.length}</span></div>
+      <section ref={diffRefresh} className="wl-diff-section"><div className="wl-section-heading"><div><h2>{t('review.changesTitle')}</h2></div><span>+{reviewDiff.added.length} ~{reviewDiff.updated.length} -{reviewDiff.removed.length}</span></div>
         {reviewDiff.added.map((item) => <article key={item.ref} className="wl-diff-card wl-diff-card--added"><span><Plus /></span><div><small>{t('review.added', { ref: item.ref })}</small><h3>{t(`mock.diff.${item.ref}.title`, { defaultValue: item.title })}</h3><p>{t('review.estimateAdded', { estimate: item.estimate })}</p></div></article>)}
         {reviewDiff.updated.map((item) => <article key={item.ref} className="wl-diff-card wl-diff-card--updated"><span>~</span><div><small>{t('review.updated', { ref: item.ref })}</small><h3>{t('review.acceptanceChanged')}</h3><div className="wl-code-diff"><p><Minus />{t(`mock.diff.${item.ref}.before`, { defaultValue: item.before })}</p><p><Plus />{t(`mock.diff.${item.ref}.after`, { defaultValue: item.after })}</p></div></div></article>)}
         {reviewDiff.removed.map((item) => <article key={item.ref} className="wl-diff-card"><span><Minus /></span><div><small>{t('review.removed', { ref: item.ref })}</small><h3>{t(`mock.diff.${item.ref}.title`, { defaultValue: item.title })}</h3></div></article>)}

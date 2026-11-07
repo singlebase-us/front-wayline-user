@@ -55,7 +55,9 @@ import {
 } from '@/lib/api/mappers';
 import { ensureAuthenticated } from '@/lib/api/client';
 import { useAuthStore } from '@/stores/auth-store';
-import { applyTaskGroupOrder, buildInviteUrl, mergeNodeComments, readTaskGroupOrder, saveTaskGroupOrder, moveRequestToGroup, nodeCommentCacheKey, reorderTaskGroups, retainNodeCommentCacheKeys, rollbackRequestGroupMove, runKeyedSingleFlight, runSingleFlight, shouldResetRequestDetails } from './workbench-helpers';
+import { useCachedState } from '@/hooks/use-cached-read';
+import { apiEnvironment } from '@/lib/api/config';
+import { applyTaskGroupOrder, buildInviteUrl, mergeNodeComments, readTaskGroupOrder, saveTaskGroupOrder, moveRequestToGroup, nodeCommentCacheKey, reorderTaskGroups, rollbackRequestGroupMove, runKeyedSingleFlight, runSingleFlight, shouldResetRequestDetails } from './workbench-helpers';
 import { streamTaskGraphRuntime } from './request-detail-loader';
 
 interface SignUpInput {
@@ -84,11 +86,13 @@ export interface WorkbenchContextValue {
   requests: DeliveryRequest[];
   developers: DeveloperProfile[];
   graphs: TaskGraph[];
-  executions: TaskExecution[];
+  executionsByRequest: Record<string, TaskExecution[]>;
+  loadedDetails: Record<string, boolean>;
+  loadedCommentThreads: Record<string, boolean>;
   comments: TaskComment[];
   versions: DeliveryVersion[];
   changes: DeliveryChange[];
-  reviewDiff: ReviewDiff;
+  reviewDiffs: Record<string, ReviewDiff>;
   signIn: (email: string, password: string) => Promise<void>;
   signInWithGoogle: (credential: string) => Promise<void>;
   signInWithGitHub: (code: string, codeVerifier: string) => Promise<void>;
@@ -98,6 +102,7 @@ export interface WorkbenchContextValue {
   createOrganization: (name: string) => Promise<void>;
   renameOrganization: (name: string) => Promise<void>;
   loadOrganizationAccess: () => Promise<void>;
+  refreshWorkspace: () => Promise<void>;
   inviteMember: (email: string) => Promise<InvitationGrant>;
   resendInvitation: (id: string) => Promise<InvitationGrant>;
   revokeInvitation: (id: string) => Promise<void>;
@@ -132,15 +137,6 @@ export interface WorkbenchContextValue {
 
 export const WorkbenchContext = createContext<WorkbenchContextValue | null>(null);
 const organizationStorageKey = 'wayline-user-current-organization';
-const emptyReviewDiff: ReviewDiff = {
-  added: [],
-  updated: [],
-  removed: [],
-  graph: {
-    nodes: { added: [], removed: [], updated: [] },
-    edges: { added: [], removed: [], updated: [] },
-  },
-};
 
 async function collectPages<T>(fetchPage: (query: PageQuery) => Promise<{ items: T[]; next_cursor: string | null }>): Promise<T[]> {
   const items: T[] = [];
@@ -198,27 +194,30 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<HubUser | null>(() => initialIdentity ? mapHubUser(initialIdentity) : null);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [currentOrganizationId, setCurrentOrganizationId] = useState('');
-  const [groups, setGroups] = useState<TaskGroup[]>([]);
-  const [members, setMembers] = useState<OrganizationMember[]>([]);
-  const [invitations, setInvitations] = useState<OrganizationInvitation[]>([]);
-  const [membersLoaded, setMembersLoaded] = useState(false);
-  const [invitationsLoaded, setInvitationsLoaded] = useState(false);
-  const [requests, setRequests] = useState<DeliveryRequest[]>([]);
-  const [developers, setDevelopers] = useState<DeveloperProfile[]>([]);
-  const [graphs, setGraphs] = useState<TaskGraph[]>([]);
-  const [executions, setExecutions] = useState<TaskExecution[]>([]);
-  const [comments, setComments] = useState<TaskComment[]>([]);
-  const [versions, setVersions] = useState<DeliveryVersion[]>([]);
-  const [changes, setChanges] = useState<DeliveryChange[]>([]);
-  const [reviewDiff, setReviewDiff] = useState<ReviewDiff>(emptyReviewDiff);
+  const scope = JSON.stringify([apiEnvironment, user?.id, currentOrganizationId]);
+  const [groups, setGroups] = useCachedState<TaskGroup[]>(`${scope}:groups`, []);
+  const [members, setMembers] = useCachedState<OrganizationMember[]>(`${scope}:members`, []);
+  const [invitations, setInvitations] = useCachedState<OrganizationInvitation[]>(`${scope}:invitations`, []);
+  const [membersLoaded, setMembersLoaded] = useCachedState(`${scope}:membersLoaded`, false);
+  const [invitationsLoaded, setInvitationsLoaded] = useCachedState(`${scope}:invitationsLoaded`, false);
+  const [requests, setRequests] = useCachedState<DeliveryRequest[]>(`${scope}:requests`, []);
+  const [developers, setDevelopers] = useCachedState<DeveloperProfile[]>(`${scope}:developers`, []);
+  const [graphs, setGraphs] = useCachedState<TaskGraph[]>(`${scope}:graphs`, []);
+  const [executionsByRequest, setExecutionsByRequest] = useCachedState<Record<string, TaskExecution[]>>(`${scope}:executions`, {});
+  const [loadedDetails, setLoadedDetails] = useCachedState<Record<string, boolean>>(`${scope}:detailsLoaded`, {});
+  const [loadedCommentThreads, setLoadedCommentThreads] = useCachedState<Record<string, boolean>>(`${scope}:commentsLoaded`, {});
+  const [comments, setComments] = useCachedState<TaskComment[]>(`${scope}:comments`, []);
+  const [versions, setVersions] = useCachedState<DeliveryVersion[]>(`${scope}:versions`, []);
+  const [changes, setChanges] = useCachedState<DeliveryChange[]>(`${scope}:changes`, []);
+  const [reviewDiffs, setReviewDiffs] = useCachedState<Record<string, ReviewDiff>>(`${scope}:reviews`, {});
   const resourceOrganizationId = useRef<string | null>(null);
+  const resourceScope = useRef('');
   const requestDetailRequests = useRef(new Map<string, Promise<void>>());
+  const organizationResourceRequests = useRef(new Map<string, Promise<void>>());
   const nodeCommentRequests = useRef(new Map<string, Promise<void>>());
-  const loadedNodeComments = useRef(new Set<string>());
   const developerIndex = useRef(new Map<string, DeveloperProfile>());
   const versionRequests = useRef(new Map<string, Promise<LoadedDeliveryVersion>>());
   const versionCache = useRef(new Map<string, LoadedDeliveryVersion>());
-  const detailResourceRequestId = useRef<string | null>(null);
   const detailsGeneration = useRef(0);
   const createOrganizationRequest = useRef<Promise<void> | null>(null);
   const createDeliveryRequest = useRef<Promise<DeliveryRequest> | null>(null);
@@ -233,16 +232,10 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const currentOrganization = organizations.find((item) => item.id === currentOrganizationId) ?? null;
 
   const resetRequestDetails = useCallback(() => {
-    setGraphs([]);
-    setExecutions([]);
-    setComments([]);
-    setDevelopers([]);
-    setVersions([]);
-    setChanges([]);
-    detailResourceRequestId.current = null;
     detailsGeneration.current += 1;
     developerIndex.current.clear();
-    loadedNodeComments.current.clear();
+    versionCache.current.clear();
+    versionRequests.current.clear();
     nodeCommentRequests.current.clear();
     requestDetailRequests.current.clear();
   }, []);
@@ -250,14 +243,10 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const registerDevelopers = useCallback((incoming: DeveloperProfile[]) => {
     if (!incoming.length) return;
     incoming.forEach((item) => { developerIndex.current.set(item.id, item); });
-    setDevelopers([...developerIndex.current.values()]);
-  }, []);
+    setDevelopers((items) => incoming.reduce((next, developer) => upsertById(next, developer), items));
+  }, [setDevelopers]);
 
   const resetOrganizationAccess = useCallback(() => {
-    setMembers([]);
-    setInvitations([]);
-    setMembersLoaded(false);
-    setInvitationsLoaded(false);
     accessOrganizationId.current = null;
     organizationAccessRequests.current.clear();
   }, []);
@@ -274,18 +263,21 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   }, [resetOrganizationAccess]);
 
   const loadOrganizationResources = useCallback(async (organizationId: string) => {
-    if (shouldResetRequestDetails(resourceOrganizationId.current, organizationId)) {
+    if (resourceScope.current !== scope || shouldResetRequestDetails(resourceOrganizationId.current, organizationId)) {
+      resourceScope.current = scope;
       resourceOrganizationId.current = organizationId;
       resetRequestDetails();
     }
-    const [groupResult, requestResult] = await Promise.all([
-      taskGroupsApi.list(organizationId),
-      collectPages((query) => deliveryRequestsApi.list(organizationId, query)),
-    ]);
-    if (resourceOrganizationId.current !== organizationId) return;
-    setGroups(applyTaskGroupOrder(groupResult.map(mapTaskGroup), organizationId, readTaskGroupOrder(organizationId)));
-    setRequests(requestResult.map(mapDeliveryRequestListItem));
-  }, [resetRequestDetails]);
+    await runKeyedSingleFlight(organizationResourceRequests.current, scope, async () => {
+      const [groupResult, requestResult] = await Promise.all([
+        taskGroupsApi.list(organizationId),
+        collectPages((query) => deliveryRequestsApi.list(organizationId, query)),
+      ]);
+      if (resourceOrganizationId.current !== organizationId) return;
+      setGroups(applyTaskGroupOrder(groupResult.map(mapTaskGroup), organizationId, readTaskGroupOrder(organizationId)));
+      setRequests(requestResult.map(mapDeliveryRequestListItem));
+    });
+  }, [resetRequestDetails, scope, setGroups, setRequests]);
 
   /** 成员与邀请只在组织设置页需要，因此不进 loadOrganizationResources，避免每次切组织多打两次请求。 */
   const loadOrganizationAccess = useCallback(async () => {
@@ -303,7 +295,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setMembersLoaded(true);
       setInvitationsLoaded(true);
     });
-  }, [currentOrganizationId]);
+  }, [currentOrganizationId, setMembers, setInvitations, setMembersLoaded, setInvitationsLoaded]);
 
   useEffect(() => {
     let active = true;
@@ -343,10 +335,6 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   }, [currentOrganizationId, loadOrganizationResources, ready, user]);
 
   const loadRequestDetails = useCallback((requestId: string): Promise<void> => {
-    if (detailResourceRequestId.current !== requestId) setExecutions([]);
-    detailResourceRequestId.current = requestId;
-    // 沟通记录允许按节点缓存，但每次重新加载需求详情都要作废该需求下的缓存，避免展示旧对话。
-    loadedNodeComments.current = new Set(retainNodeCommentCacheKeys(loadedNodeComments.current, requestId));
     return runKeyedSingleFlight(requestDetailRequests.current, requestId, async () => {
       const runtime = streamTaskGraphRuntime({
         graph: taskGraphsApi.get(requestId).then(mapTaskGraph),
@@ -357,7 +345,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
             : [mapped, ...items]);
         },
         onExecutions: (mapped) => {
-          if (detailResourceRequestId.current === requestId) setExecutions(mapped);
+          setExecutionsByRequest((items) => ({ ...items, [requestId]: mapped }));
         },
         loadSupplementary: async (mappedExecutions) => {
           const unknownIds = [...new Set(mappedExecutions.flatMap((item) => item.assigneeIds))]
@@ -395,18 +383,18 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         ...items.filter((item) => item.requestId !== requestId),
         ...mappedChanges,
       ]);
+      setLoadedDetails((items) => ({ ...items, [requestId]: true }));
     });
-  }, [registerDevelopers]);
+  }, [registerDevelopers, setGraphs, setExecutionsByRequest, setRequests, setVersions, setChanges, setLoadedDetails]);
 
   /** 沟通记录只在选中的任务节点上展示，因此按节点取一次并缓存，不再随任务图全量扇出。 */
   const loadNodeComments = useCallback((requestId: string, nodeRef: string): Promise<void> => {
     const cacheKey = nodeCommentCacheKey(requestId, nodeRef);
-    if (loadedNodeComments.current.has(cacheKey)) return Promise.resolve();
     return runKeyedSingleFlight(nodeCommentRequests.current, cacheKey, async () => {
       const generation = detailsGeneration.current;
       const batch = await taskCommentsApi.listByNodes(requestId, [nodeRef]);
       if (detailsGeneration.current !== generation) return;
-      loadedNodeComments.current.add(cacheKey);
+      setLoadedCommentThreads((items) => ({ ...items, [cacheKey]: true }));
       setComments((items) => mergeNodeComments(
         items,
         requestId,
@@ -414,25 +402,24 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         mapTaskComments(batch.items.flatMap((group) => group.comments), requestId),
       ));
     });
-  }, []);
+  }, [setComments, setLoadedCommentThreads]);
 
   const loadRequestComments = useCallback(async (requestId: string, nodeRefs: string[]): Promise<void> => {
-    const missing = nodeRefs.filter((ref) => !loadedNodeComments.current.has(nodeCommentCacheKey(requestId, ref)));
+    const missing = nodeRefs;
     if (!missing.length) return;
     const generation = detailsGeneration.current;
     const batch = await taskCommentsApi.listByNodes(requestId, missing);
     if (detailsGeneration.current !== generation) return;
     setComments((items) => missing.reduce((next, ref) => {
-      loadedNodeComments.current.add(nodeCommentCacheKey(requestId, ref));
       const group = batch.items.find((item) => item.node_ref === ref);
       return mergeNodeComments(next, requestId, ref, mapTaskComments(group?.comments ?? [], requestId));
     }, items));
-  }, []);
+    setLoadedCommentThreads((items) => ({ ...items, ...Object.fromEntries(missing.map((ref) => [nodeCommentCacheKey(requestId, ref), true])) }));
+  }, [setComments, setLoadedCommentThreads]);
 
   const addNodeComment = useCallback(async (requestId: string, nodeRef: string, content: string): Promise<void> => {
     await taskCommentsApi.create(requestId, nodeRef, content);
     // The create response shape is not relied on: reload the thread so author and order come from the server.
-    loadedNodeComments.current.delete(nodeCommentCacheKey(requestId, nodeRef));
     await loadNodeComments(requestId, nodeRef);
   }, [loadNodeComments]);
 
@@ -450,7 +437,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setVersions((items) => replaceOrAppendVersion(items, mapped));
       return mapped;
     });
-  }, [versions]);
+  }, [versions, setVersions]);
 
   const signInWithGitHub = useCallback(async (code: string, codeVerifier: string) => {
     const session = await authApi.loginWithGitHub({ code, code_verifier: codeVerifier });
@@ -479,9 +466,10 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const loadReview = useCallback(async (requestId: string, changeId: string) => {
     const detail = await deliveryWorkflowApi.getChange(requestId, changeId);
     const mapped = mapDeliveryChange(detail.change);
+    const diff = mapReviewDiff(detail.diff);
     setChanges((items) => upsertById(items, mapped));
-    setReviewDiff(mapReviewDiff(detail.diff));
-  }, []);
+    setReviewDiffs((items) => ({ ...items, [JSON.stringify([requestId, changeId])]: diff }));
+  }, [setChanges, setReviewDiffs]);
 
   const releaseGraphLease = useCallback(async (requestId: string, leaseToken: string) => {
     await deliveryWorkflowApi.releaseLease(requestId, leaseToken);
@@ -496,7 +484,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setInvitations((items) => upsertById(items, invitation));
       return { invitation, inviteUrl: buildInviteUrl(window.location.origin, created.invite_token) };
     });
-  }, [currentOrganization]);
+  }, [currentOrganization, setInvitations]);
 
   const resendInvitation = useCallback(async (id: string): Promise<InvitationGrant> => {
     if (!currentOrganization) throw new Error('organizationRequired');
@@ -506,7 +494,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setInvitations((items) => upsertById(items, invitation));
       return { invitation, inviteUrl: buildInviteUrl(window.location.origin, created.invite_token) };
     });
-  }, [currentOrganization]);
+  }, [currentOrganization, setInvitations]);
 
   const revokeInvitation = useCallback(async (id: string): Promise<void> => {
     if (!currentOrganization) return;
@@ -516,7 +504,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         item.id === revoked.id ? { ...item, status: revoked.status } : item
       )));
     });
-  }, [currentOrganization]);
+  }, [currentOrganization, setInvitations]);
 
   const previewInvitation = useCallback(async (token: string): Promise<InvitationPreview> => {
     return mapInvitationPreview(await invitationsApi.preview(token));
@@ -537,6 +525,9 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     };
   }, [resetOrganizationAccess]);
 
+  const refreshWorkspace = useCallback(() => currentOrganizationId
+    ? loadOrganizationResources(currentOrganizationId) : Promise.resolve(), [currentOrganizationId, loadOrganizationResources]);
+
   const value = useMemo<WorkbenchContextValue>(() => ({
     ready,
     organizationsLoaded,
@@ -551,11 +542,13 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     requests,
     developers,
     graphs,
-    executions,
+    executionsByRequest,
+    loadedDetails,
+    loadedCommentThreads,
     comments,
     versions,
     changes,
-    reviewDiff,
+    reviewDiffs,
     async signIn(email, password) {
       const session = await authApi.login({ email, password });
       setOrganizationsLoaded(false);
@@ -604,6 +597,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       setCurrentOrganizationId(id);
     },
     loadOrganizationAccess,
+    refreshWorkspace,
     inviteMember,
     resendInvitation,
     revokeInvitation,
@@ -795,13 +789,16 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     comments,
     currentOrganization,
     developers,
-    executions,
+    executionsByRequest,
+    loadedDetails,
+    loadedCommentThreads,
     graphs,
     groups,
     invitations,
     invitationsLoaded,
     inviteMember,
     loadOrganizationAccess,
+    refreshWorkspace,
     loadOrganizationResources,
     loadOrganizations,
     loadRequestDetails,
@@ -820,13 +817,17 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     resendInvitation,
     resetOrganizationAccess,
     requests,
-    reviewDiff,
+    reviewDiffs,
     resetRequestDetails,
     revokeInvitation,
     signInWithGoogle,
     signInWithGitHub,
     user,
     versions,
+    setChanges,
+    setGroups,
+    setRequests,
+    setVersions,
   ]);
 
   return <WorkbenchContext.Provider value={value}>{children}</WorkbenchContext.Provider>;

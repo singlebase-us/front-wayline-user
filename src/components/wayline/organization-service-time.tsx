@@ -10,6 +10,7 @@ import { formatDateTime } from '@/domain/workbench';
 import { userFacingError } from '@/lib/api/user-facing-error';
 import { cn } from '@/lib/utils';
 import { ListSkeleton, SkeletonLines } from '@/components/wayline/skeletons';
+import { useDataRefresh } from '@/hooks/use-data-refresh';
 
 type KindFilter = ServicePointEntryKind | 'all';
 
@@ -20,13 +21,14 @@ export function OrganizationServiceTime({ organizationId }: { organizationId: st
   const [kind, setKind] = useState<KindFilter>('all');
   const account = useServicePointAccount(organizationId);
   const ledger = useServicePointLedger(organizationId, kind);
+  const refresh = useDataRefresh<HTMLElement>([account.data, ledger.items], `${organizationId}:${kind}`);
 
   const loadMore = () => {
     void ledger.loadMore().catch((error: unknown) => toast.error(userFacingError(error, t)));
   };
 
   return (
-    <section className="wl-settings-card">
+    <section ref={refresh} className="wl-settings-card">
       <div className="wl-settings-card__heading"><div><h2>{t('serviceTime.orgTitle')}</h2><p>{t('serviceTime.orgDescription')}</p></div></div>
       {account.status === 'ready' && account.data ? (
         <div className="wl-service-balance">

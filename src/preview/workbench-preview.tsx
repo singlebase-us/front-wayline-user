@@ -1,7 +1,7 @@
 /** Explicit local UI preview. Dynamically imported only by the development entry point. */
 import { useMemo, useState, type ReactNode } from 'react';
 import { WorkbenchContext, type WorkbenchContextValue } from '@/context/workbench-context';
-import { applyTaskGroupOrder, readTaskGroupOrder, reorderTaskGroups, saveTaskGroupOrder } from '@/context/workbench-helpers';
+import { applyTaskGroupOrder, nodeCommentCacheKey, readTaskGroupOrder, reorderTaskGroups, saveTaskGroupOrder } from '@/context/workbench-helpers';
 import { isLoadedVersion } from '@/domain/workbench';
 import { ApiError } from '@/lib/api/errors';
 import { apiClient } from '@/lib/api/client';
@@ -31,15 +31,17 @@ export default function WorkbenchPreview({ children }: { children: ReactNode }) 
     organizations: signedIn ? mockOrganizations : [],
     currentOrganization: mockOrganizations.find((item) => item.id === organizationId) ?? null,
     groups, requests: mockRequests, developers: mockDevelopers,
-    graphs: mockGraphs, executions: mockExecutions, comments: mockComments,
-    versions: mockVersions, changes: mockChanges, reviewDiff: mockReviewDiff,
+    graphs: mockGraphs, executionsByRequest: Object.fromEntries(mockRequests.map((request) => [request.id, mockExecutions])), comments: mockComments,
+    loadedDetails: Object.fromEntries(mockRequests.map((request) => [request.id, true])),
+    loadedCommentThreads: Object.fromEntries(mockGraphs.flatMap((graph) => graph.nodes.map((node) => [nodeCommentCacheKey(graph.requestId, node.ref), true]))),
+    versions: mockVersions, changes: mockChanges, reviewDiffs: Object.fromEntries(mockChanges.map((change) => [JSON.stringify([change.requestId, change.id]), mockReviewDiff])),
     membersLoaded: true, invitationsLoaded: true, invitations: [],
     members: [{ membershipId: 'preview-member', hubUserId: 'user-alice', username: 'Alice Chen', role: 'owner', joinedAt: '2026-10-14T02:30:00Z' }],
     async signIn() { sessionStorage.setItem(sessionKey, 'true'); setSignedIn(true); },
     async signOut() { sessionStorage.removeItem(sessionKey); setSignedIn(false); },
     signInWithGoogle: readOnly, signInWithGitHub: readOnly, signUp: readOnly,
     selectOrganization: setOrganizationId,
-    createOrganization: readOnly, renameOrganization: readOnly, loadOrganizationAccess: done,
+    createOrganization: readOnly, renameOrganization: readOnly, loadOrganizationAccess: done, refreshWorkspace: done,
     inviteMember: readOnly, resendInvitation: readOnly, revokeInvitation: readOnly,
     previewInvitation: readOnly, acceptInvitation: readOnly,
     createRequest: readOnly, updateRequestContent: readOnly, moveRequest: readOnly,

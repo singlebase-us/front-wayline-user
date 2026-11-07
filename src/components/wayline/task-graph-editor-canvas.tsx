@@ -29,6 +29,9 @@ import type { DeveloperProfile, TaskExecution, TaskGraphVersionNode, TaskGraphVe
 import { formatDuration } from '@/domain/workbench';
 import type { TaskGraphEdgeVisualChange, TaskGraphNodeVisualChange, TaskGraphVisualChanges } from '@/domain/task-graph-approval-preview';
 import { GraphSkeleton } from '@/components/wayline/skeletons';
+import { readCache } from '@/lib/read-cache';
+import { useWorkbench } from '@/context/workbench-context';
+import { useDataRefresh } from '@/hooks/use-data-refresh';
 
 const nodeWidth = 252;
 const taskNodeHeight = 150;
@@ -304,20 +307,28 @@ export function TaskGraphViewerCanvas({
   guided?: boolean;
   onPaneClick?: () => void;
 }) {
-  const [elements, setElements] = useState<{ nodes: TaskFlowNode[]; edges: TaskFlowEdge[] } | null>(null);
+  const { user, currentOrganization } = useWorkbench();
+  const { t } = useTranslation();
+  const cacheKey = JSON.stringify(['graph-layout', user?.id, currentOrganization?.id, payload, changes]);
+  type Elements = Awaited<ReturnType<typeof layoutTaskGraph>>;
+  const [elements, setElements] = useState<Elements | null>(() => readCache.read<Elements>(cacheKey).data ?? null);
+  const [failed, setFailed] = useState(false);
+  const refresh = useDataRefresh<HTMLDivElement>([elements, executions, developers], 'graph');
 
   useEffect(() => {
     let active = true;
-    setElements(null);
-    void layoutTaskGraph(payload, changes).then((next) => {
-      if (active) setElements(next);
-    });
+    setFailed(false);
+    const cached = readCache.read<Elements>(cacheKey).data;
+    const next = cached ? Promise.resolve(cached) : readCache.fetch(cacheKey, () => layoutTaskGraph(payload, changes));
+    void next.then((result) => { if (active) setElements(result); })
+      .catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [changes, payload]);
+  }, [cacheKey, changes, payload]);
 
-  if (!elements) return <GraphSkeleton />;
+  if (!elements) return failed ? <p role="alert">{t('common.requestFailed')}</p> : <GraphSkeleton />;
 
   return (
+    <div ref={refresh} style={{ width: '100%', height: '100%' }}>
     <TaskGraphFlow
       nodes={elements.nodes.map((node) => ({ ...node, selected: node.id === selectedNodeId }))}
       edges={highlightOutgoingEdges(elements.edges, selectedNodeId)}
@@ -329,6 +340,7 @@ export function TaskGraphViewerCanvas({
       edgesFocusable={false}
       guided={guided ? { focusNodeId: selectedNodeId } : undefined}
     />
+    </div>
   );
 }
 

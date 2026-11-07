@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useCachedRead } from '@/hooks/use-cached-read';
+import { readCache } from '@/lib/read-cache';
+import { apiEnvironment } from '@/lib/api/config';
+import { useWorkbench } from './workbench-context';
 import {
   appendUniqueById,
   type CursorList,
@@ -32,20 +36,15 @@ export interface KeyedResource<T> {
 }
 
 function useKeyedResource<T>(key: string | null, load: () => Promise<T>): KeyedResource<T> {
-  const loadRef = useRef(load);
-  const [state, setState] = useState<KeyedResource<T> & { key: string | null }>({ key: null, data: null, status: 'loading', error: null });
-  useEffect(() => { loadRef.current = load; });
-  useEffect(() => {
-    if (key === null) return;
-    let active = true;
-    setState({ key, data: null, status: 'loading', error: null });
-    loadRef.current()
-      .then((data) => { if (active) setState({ key, data, status: 'ready', error: null }); })
-      .catch((error: unknown) => { if (active) setState({ key, data: null, status: 'error', error }); });
-    return () => { active = false; };
-  }, [key]);
-  // key 变化后、effect 生效前的那一次渲染不能露出上一个组织或需求的数据。
-  return state.key === key ? state : { data: null, status: 'loading', error: null };
+  const scopedKey = useScopedKey(key);
+  const state = useCachedRead(scopedKey, load);
+  return { data: state.data ?? null, status: state.hasData ? 'ready' : state.error ? 'error' : 'loading', error: state.error };
+}
+
+function useScopedKey(key: string | null): string | null {
+  const { user, currentOrganization } = useWorkbench();
+  return key && user && currentOrganization
+    ? JSON.stringify([apiEnvironment, user.id, currentOrganization.id, key]) : null;
 }
 
 export interface CursorFeed<T> {
@@ -59,74 +58,53 @@ export interface CursorFeed<T> {
 }
 
 interface CursorFeedState<T> {
-  key: string | null;
   items: T[];
   nextCursor: string | null;
-  status: ServicePointLoadStatus;
-  error: unknown;
-  loadingMore: boolean;
+  pages: number;
 }
 
 function useCursorFeed<T extends { id: string }>(
   key: string | null,
   fetchPage: (cursor: string | undefined) => Promise<CursorList<T>>,
 ): CursorFeed<T> {
-  const fetchRef = useRef(fetchPage);
-  const generation = useRef(0);
-  const [state, setState] = useState<CursorFeedState<T>>({
-    key: null, items: [], nextCursor: null, status: 'loading', error: null, loadingMore: false,
+  const scopedKey = useScopedKey(key);
+  const [loadingKey, setLoadingKey] = useState<string | null>(null);
+  const state = useCachedRead<CursorFeedState<T>>(scopedKey, async () => {
+    const pageCount = scopedKey ? readCache.read<CursorFeedState<T>>(scopedKey).data?.pages ?? 1 : 1;
+    let items: T[] = [], nextCursor: string | undefined, pages = 0;
+    do {
+      const page = await fetchPage(nextCursor);
+      items = appendUniqueById(items, page.items);
+      nextCursor = page.nextCursor ?? undefined;
+      pages += 1;
+    } while (nextCursor && pages < pageCount);
+    return { items, nextCursor: nextCursor ?? null, pages };
   });
-  useEffect(() => { fetchRef.current = fetchPage; });
-  useEffect(() => {
-    if (key === null) return;
-    const current = ++generation.current;
-    setState({ key, items: [], nextCursor: null, status: 'loading', error: null, loadingMore: false });
-    fetchRef.current(undefined)
-      .then((page) => {
-        if (generation.current !== current) return;
-        setState({ key, items: page.items, nextCursor: page.nextCursor, status: 'ready', error: null, loadingMore: false });
-      })
-      .catch((error: unknown) => {
-        if (generation.current !== current) return;
-        setState({ key, items: [], nextCursor: null, status: 'error', error, loadingMore: false });
-      });
-  }, [key]);
-
-  const { nextCursor, loadingMore } = state;
   const loadMore = useCallback(async () => {
-    if (!nextCursor || loadingMore) return;
-    const current = generation.current;
-    setState((previous) => ({ ...previous, loadingMore: true }));
+    if (!scopedKey) return;
+    const current = readCache.read<CursorFeedState<T>>(scopedKey);
+    const previous = current.data;
+    if (!previous?.nextCursor || current.refreshing) return;
+    setLoadingKey(scopedKey);
     try {
-      const page = await fetchRef.current(nextCursor);
-      if (generation.current !== current) return;
-      setState((previous) => ({
-        ...previous,
-        items: appendUniqueById(previous.items, page.items),
-        nextCursor: page.nextCursor,
-        loadingMore: false,
-      }));
-    } catch (error) {
-      if (generation.current === current) setState((previous) => ({ ...previous, loadingMore: false }));
-      throw error;
-    }
-  }, [loadingMore, nextCursor]);
-
-  if (state.key !== key) {
-    return { items: [], status: 'loading', error: null, hasMore: false, loadingMore: false, loadMore };
-  }
+      await readCache.fetch(scopedKey, async () => {
+        const page = await fetchPage(previous.nextCursor ?? undefined);
+        return { items: appendUniqueById(previous.items, page.items), nextCursor: page.nextCursor, pages: previous.pages + 1 };
+      });
+    } finally { setLoadingKey(null); }
+  }, [fetchPage, scopedKey]);
   return {
-    items: state.items,
-    status: state.status,
+    items: state.data?.items ?? [],
+    status: state.hasData ? 'ready' : state.error ? 'error' : 'loading',
     error: state.error,
-    hasMore: state.nextCursor !== null,
-    loadingMore: state.loadingMore,
+    hasMore: Boolean(state.data?.nextCursor),
+    loadingMore: loadingKey !== null && loadingKey === scopedKey,
     loadMore,
   };
 }
 
 export function useServicePointAccount(organizationId: string | null): KeyedResource<ServicePointAccount> {
-  return useKeyedResource(organizationId || null, async () =>
+  return useKeyedResource(organizationId ? `account:${organizationId}` : null, async () =>
     mapServicePointAccount(await servicePointsApi.account(organizationId ?? '')));
 }
 
@@ -134,7 +112,7 @@ export function useServicePointLedger(
   organizationId: string | null,
   kind: ServicePointEntryKind | 'all',
 ): CursorFeed<ServicePointEntry> {
-  return useCursorFeed(organizationId ? `${organizationId}:${kind}` : null, async (cursor) =>
+  return useCursorFeed(organizationId ? `ledger:${organizationId}:${kind}` : null, async (cursor) =>
     mapCursorPage(
       await servicePointsApi.listEntries(organizationId ?? '', {
         limit: pageSize,
@@ -146,7 +124,7 @@ export function useServicePointLedger(
 }
 
 export function useServicePointUsage(requestId: string | null): KeyedResource<ServicePointUsage> {
-  return useKeyedResource(requestId || null, async () =>
+  return useKeyedResource(requestId ? `usage:${requestId}` : null, async () =>
     mapServicePointUsage(await servicePointsApi.usage(requestId ?? '')));
 }
 
@@ -155,7 +133,7 @@ export function useServicePointDeductions(
   requestId: string | null,
   nodeRef: string | null,
 ): CursorFeed<ServicePointDeduction> {
-  return useCursorFeed(requestId ? `${requestId}:${nodeRef ?? '*'}` : null, async (cursor) => {
+  return useCursorFeed(requestId ? JSON.stringify(['deductions', requestId, nodeRef]) : null, async (cursor) => {
     const query = { limit: pageSize, cursor };
     const page = nodeRef
       ? await servicePointsApi.listNodeDeductions(requestId ?? '', nodeRef, query)

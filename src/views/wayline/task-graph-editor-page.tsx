@@ -56,7 +56,7 @@ export default function TaskGraphEditorPage() {
   const {
     requests,
     versions,
-    executions,
+    executionsByRequest,
     developers,
     changes,
     loadRequestDetails,
@@ -66,6 +66,7 @@ export default function TaskGraphEditorPage() {
     saveGraphVersion,
     submitGraphVersion,
   } = useWorkbench();
+  const executions = executionsByRequest[requestId] ?? [];
   const request = requests.find((item) => item.id === requestId);
   const currentVersion = versions.find((item) => item.id === request?.currentVersionId);
   const publishedVersion = versions.find((item) => item.id === request?.publishedVersionId);
@@ -85,10 +86,14 @@ export default function TaskGraphEditorPage() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [writeAction, setWriteAction] = useState<EditorWriteAction | null>(null);
   const installedVersionId = useRef<string | null>(null);
+  const installedRequestId = useRef<string | null>(null);
+  const layoutGeneration = useRef(0);
   const flow = useRef<ReactFlowInstance<TaskFlowNode, TaskFlowEdge> | null>(null);
   const canvasElement = useRef<HTMLElement | null>(null);
   const leaseToken = useRef<string | null>(null);
   const editorWriteRequest = useRef<Promise<EditorWriteResult> | null>(null);
+  const payload = useMemo(() => canonicalizeTaskGraph(flowToPayload(nodes, edges)), [edges, nodes]);
+  const dirty = JSON.stringify(payload) !== baseline;
 
   useEffect(() => {
     let active = true;
@@ -108,24 +113,28 @@ export default function TaskGraphEditorPage() {
   }, [loadRequestDetails, requestId, t]);
 
   const install = useCallback(async (versionId: string, payload = emptyTaskGraphPayload()) => {
+    const generation = ++layoutGeneration.current;
     const canonical = canonicalizeTaskGraph(prepareWorkingTaskGraph(payload));
     const elements = await layoutTaskGraph(canonical);
+    if (generation !== layoutGeneration.current) return;
     setNodes(elements.nodes);
     setEdges(elements.edges);
     setBaseline(JSON.stringify(canonical));
     setBaseVersionId(versionId);
     installedVersionId.current = versionId;
+    installedRequestId.current = requestId;
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
     requestAnimationFrame(() => void flow.current?.fitView({ padding: 0.2, duration: 300 }));
-  }, [setEdges, setNodes]);
+  }, [requestId, setEdges, setNodes]);
 
   useEffect(() => {
-    if (!request || installedVersionId.current === request.currentVersionId) return;
+    if (!request || (installedRequestId.current === requestId
+      && (installedVersionId.current === request.currentVersionId || dirty))) return;
     // 当前版本的任务图到位后再安装，避免先装入空图并锁定该版本。
     if (!currentVersion?.versionPayload) return;
     void install(request.currentVersionId, currentVersion.versionPayload);
-  }, [currentVersion, install, request]);
+  }, [currentVersion, dirty, install, request, requestId]);
 
   useEffect(() => {
     let active = true;
@@ -184,8 +193,6 @@ export default function TaskGraphEditorPage() {
     return () => window.removeEventListener('keydown', cancel);
   }, [connectionSourceId]);
 
-  const payload = useMemo(() => canonicalizeTaskGraph(flowToPayload(nodes, edges)), [edges, nodes]);
-  const dirty = JSON.stringify(payload) !== baseline;
   const selectedNode = nodes.find((node) => node.id === selectedNodeId) ?? null;
   const selectedEdge = edges.find((edge) => edge.id === selectedEdgeId) ?? null;
   const selectedEdgeSource = nodes.find((node) => node.id === selectedEdge?.source);
@@ -195,7 +202,9 @@ export default function TaskGraphEditorPage() {
   const activeChange = changes.find((item) => item.requestId === requestId && (item.status === 'waiting_review' || item.status === 'changes_requested'));
   const candidateVersion = versions.find((item) => item.id === activeChange?.candidateVersionId);
   const writePending = writeAction !== null;
-  const canvasState = graphEditorCanvasState(accessState, loading, loadFailed);
+  // A cached plan can be read while the server checks editing access again.
+  const canvasState = baseVersionId && installedRequestId.current === requestId
+    ? 'ready' : graphEditorCanvasState(accessState, loading, loadFailed);
   const graphReady = canvasState === 'ready';
   const editorReadOnly = accessState !== 'edit' || !graphReady || writePending;
   const connectableTargetIds = useMemo(() => {

@@ -18,6 +18,8 @@ import { formatDateTime, type TaskGraphVersionPayload, type TaskGraphVersionTask
 import { cn } from '@/lib/utils';
 import { userFacingError } from '@/lib/api/user-facing-error';
 import { GraphSkeleton, PageSkeleton, ThreadSkeleton } from '@/components/wayline/skeletons';
+import { nodeCommentCacheKey } from '@/context/workbench-helpers';
+import { useDataRefresh } from '@/hooks/use-data-refresh';
 
 type Tab = 'graph' | 'communication' | 'activity' | 'versions' | 'service';
 type GraphView = 'published' | 'snapshot';
@@ -34,7 +36,8 @@ export default function RequestDetailPage() {
   const { t, i18n } = useTranslation();
   const { requestId = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { requests, groups, graphs, executions, developers, comments, versions, changes, updateRequestContent, restoreGraphVersion, loadRequestDetails, loadNodeComments, loadVersion } = useWorkbench();
+  const { requests, groups, graphs, executionsByRequest, loadedDetails, loadedCommentThreads, developers, comments, versions, changes, updateRequestContent, restoreGraphVersion, loadRequestDetails, loadNodeComments, loadVersion } = useWorkbench();
+  const executions = useMemo(() => executionsByRequest[requestId] ?? [], [executionsByRequest, requestId]);
   const request = requests.find((item) => item.id === requestId);
   const graph = graphs.find((item) => item.requestId === requestId);
   // 组织服务工时流水会带 ?tab=service 链接到这里，直接打开对应标签。
@@ -231,9 +234,9 @@ export default function RequestDetailPage() {
         <div className={cn('wl-graph-layout', !hasGraph && 'is-empty')}>
           <section className="wl-graph-canvas">
             <div className="wl-graph-toolbar"><span>{t(view === 'snapshot' ? 'requestDetail.snapshotPlanLabel' : 'requestDetail.publishedPlanLabel')}</span><ToggleGroup spacing={0} value={[view]} onValueChange={(value) => { const next = value[value.length - 1]; if (next === 'published' || next === 'snapshot') switchView(next); }}><ToggleGroupItem value="published" size="sm" variant="outline" className="text-xs">{t('requestDetail.published')}</ToggleGroupItem><ToggleGroupItem value="snapshot" size="sm" variant="outline" className="text-xs">{t('requestDetail.snapshot')}</ToggleGroupItem></ToggleGroup><span>{hasGraph ? t('requestDetail.graphCounts', { tasks: displayPayload!.graph.nodes.filter((node) => node.type === 'task').length, edges: displayPayload!.graph.edges.length }) : ''}</span>{hasGraph ? <Link className="wl-graph-edit-link" to={`/requests/${request.id}/graph`}><PencilRuler />{t('requestDetail.openEditor')}</Link> : <span />}</div>
-            {!hasGraph ? (loading || snapshotStatus === 'loading' ? (
+            {!hasGraph ? ((loading && !loadedDetails[requestId]) || snapshotStatus === 'loading' ? (
               <GraphSkeleton />
-            ) : loadFailed || snapshotStatus === 'error' ? (
+            ) : (loadFailed && !loadedDetails[requestId]) || snapshotStatus === 'error' ? (
               <div className="wl-graph-empty"><h3>{t('common.requestFailed')}</h3></div>
             ) : (
               <div className="wl-graph-empty"><h3>{t('requestDetail.emptyGraphTitle')}</h3><p>{t('requestDetail.emptyGraphDescription')}</p><Link className="wl-primary-link wl-empty__action" to={`/requests/${request.id}/graph`}><PencilRuler />{t('requestDetail.openEditor')}</Link></div>
@@ -241,6 +244,7 @@ export default function RequestDetailPage() {
               <>
                 <div className="wl-published-graph-canvas">
                   <TaskGraphViewerCanvas
+                    key={`${requestId}:${view}`}
                     payload={displayPayload!}
                     executions={executions}
                     developers={developers}
@@ -257,7 +261,7 @@ export default function RequestDetailPage() {
           {hasGraph && (
             <aside className="wl-graph-side">
               <TaskGraphTreeNav payload={displayPayload!} selectedRef={selectedRef || null} onSelect={(ref) => setSelectedRef(ref ?? '')} />
-              {selectedNode && selectedExecution && <TaskUpdates comments={nodeComments} commentsStatus={commentsStatus} commentCount={graph?.nodes.find((item) => item.ref === selectedRef)?.commentCount ?? 0} onOpenThread={() => { setThreadRef(selectedRef); setTab('communication'); }} />}
+              {selectedNode && selectedExecution && <TaskUpdates comments={nodeComments} commentsStatus={loadedCommentThreads[nodeCommentCacheKey(requestId, selectedRef)] ? 'ready' : commentsStatus} commentCount={graph?.nodes.find((item) => item.ref === selectedRef)?.commentCount ?? 0} onOpenThread={() => { setThreadRef(selectedRef); setTab('communication'); }} />}
             </aside>
           )}
         </div>
@@ -295,7 +299,7 @@ type RequestGraph = ReturnType<typeof useWorkbench>['graphs'][number];
 /** Full communication record per task, with a reply box. Execution state stays read-only; only replies are written. */
 function CommunicationPanel({ requestId, graph, selectedRef, onSelect }: { requestId: string; graph: RequestGraph | undefined; selectedRef: string; onSelect: (ref: string) => void }) {
   const { t, i18n } = useTranslation();
-  const { comments, loadRequestComments, addNodeComment } = useWorkbench();
+  const { comments, loadedCommentThreads, loadRequestComments, addNodeComment } = useWorkbench();
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [reply, setReply] = useState('');
   const [sending, setSending] = useState(false);
@@ -318,6 +322,8 @@ function CommunicationPanel({ requestId, graph, selectedRef, onSelect }: { reque
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const thread = threadOf(activeRef);
   const activeTask = tasks.find((node) => node.ref === activeRef);
+  const threadLoaded = loadedCommentThreads[nodeCommentCacheKey(requestId, activeRef)];
+  const refresh = useDataRefresh<HTMLDivElement>(thread, `${requestId}:${activeRef}`);
 
   const send = (event: FormEvent) => {
     event.preventDefault();
@@ -347,10 +353,10 @@ function CommunicationPanel({ requestId, graph, selectedRef, onSelect }: { reque
       </nav>
       <section className="wl-communication__thread" aria-label={activeTask ? t(`mock.nodes.${activeTask.ref}.title`, { defaultValue: activeTask.title }) : undefined}>
         <h2>{activeTask ? t(`mock.nodes.${activeTask.ref}.title`, { defaultValue: activeTask.title }) : ''}</h2>
-        <div className="wl-communication__messages">
-          {status === 'loading' && <ThreadSkeleton />}
+        <div ref={refresh} className="wl-communication__messages">
+          {status === 'loading' && !threadLoaded && <ThreadSkeleton />}
           {status === 'error' && <p className="wl-muted">{t('common.requestFailed')}</p>}
-          {status === 'ready' && thread.length === 0 && <p className="wl-muted">{t('requestDetail.noComments')}</p>}
+          {(threadLoaded || status === 'ready') && thread.length === 0 && <p className="wl-muted">{t('requestDetail.noComments')}</p>}
           {thread.map((item) => (
             <article key={item.id} className={cn(!item.developerProfileId && 'is-customer')}>
               <header><strong>{item.author || (item.developerProfileId ? t('requestDetail.deliveryTeam') : t('requestDetail.yourTeam'))}</strong><time>{formatDateTime(item.createdAt, i18n.resolvedLanguage)}</time></header>
@@ -367,7 +373,7 @@ function CommunicationPanel({ requestId, graph, selectedRef, onSelect }: { reque
   );
 }
 
-function ActivityTimeline({ graph, executions }: { graph: ReturnType<typeof useWorkbench>['graphs'][number] | undefined; executions: ReturnType<typeof useWorkbench>['executions'] }) {
+function ActivityTimeline({ graph, executions }: { graph: ReturnType<typeof useWorkbench>['graphs'][number] | undefined; executions: ReturnType<typeof useWorkbench>['executionsByRequest'][string] }) {
   const { t, i18n } = useTranslation();
   if (!graph) return <div className="wl-empty wl-empty--panel"><h3>{t('requestDetail.noActivity')}</h3></div>;
   return <div className="wl-timeline">{[...graph.nodes].reverse().map((node) => { const execution = executions.find((item) => item.nodeRef === node.ref); return <article key={node.ref}><span className="wl-timeline__dot" /><div><small>{execution ? formatDateTime(execution.updatedAt, i18n.resolvedLanguage) : t('requestDetail.waitingSync')}</small><h3>{t(`mock.nodes.${node.ref}.title`, { defaultValue: node.title })}</h3><p>{execution ? t('requestDetail.executionStatus', { status: t(`status.${execution.status}`) }) : t('requestDetail.queued')}</p></div></article>; })}</div>;

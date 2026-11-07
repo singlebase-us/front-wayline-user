@@ -6,10 +6,14 @@ import { PageHeading } from '@/components/wayline/page-heading';
 import { StatusMark } from '@/components/wayline/status-mark';
 import { useWorkbench } from '@/context/workbench-context';
 import { formatDateTime } from '@/domain/workbench';
+import { useEffect } from 'react';
+import { useDataRefresh } from '@/hooks/use-data-refresh';
 
 export default function OverviewPage() {
   const { t, i18n } = useTranslation();
-  const { currentOrganization, requests } = useWorkbench();
+  const { currentOrganization, requests, refreshWorkspace } = useWorkbench();
+  const refresh = useDataRefresh<HTMLDivElement>(requests, currentOrganization?.id ?? '');
+  useEffect(() => { void refreshWorkspace().catch(() => undefined); }, [refreshWorkspace]);
   const navigate = useNavigate();
   const scoped = requests.filter((item) => item.organizationId === currentOrganization?.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const activeRequest = scoped.find((item) => item.openChange?.status === 'waiting_review');
@@ -32,7 +36,7 @@ export default function OverviewPage() {
       </dl>
       <section className="wl-section">
         <div className="wl-section-heading"><div><h2>{t('overview.recentRequests')}</h2></div><Link to="/requests">{t('overview.viewAll')}</Link></div>
-        <div className="wl-request-list">
+        <div ref={refresh} className="wl-request-list">
           {scoped.slice(0, 4).map((request) => (
             <Link key={request.id} to={`/requests/${request.id}`} className="wl-request-row">
               <span className="wl-request-row__main"><strong>{t(`mock.requests.${request.id}.title`, { defaultValue: request.title })}</strong><small>{t(`mock.requests.${request.id}.description`, { defaultValue: request.description })}</small></span>

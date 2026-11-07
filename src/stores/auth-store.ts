@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { apiEnvironment } from '@/lib/api/config';
 import type { AuthResponse, HubUserIdentity } from '@/lib/api/types';
+import { readCache } from '@/lib/read-cache';
 
 const legacyStorageKey = 'wayline-user-prototype-session';
 export const authStorageKey = `wayline-user-session:${apiEnvironment}`;
@@ -52,11 +53,12 @@ const restoredAccessToken =
     ? stored.accessToken
     : null;
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   accessToken: restoredAccessToken,
   refreshToken: stored?.refreshToken ?? null,
   user: stored?.user ?? null,
   setSession: (session) => {
+    if (get().user && get().user?.id !== session.user.id) readCache.clear();
     persist({
       accessToken: session.access_token,
       accessTokenExpiresAt: Date.now() + session.expires_in * 1000,
@@ -89,6 +91,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ user });
   },
   clear: () => {
+    readCache.clear();
     localStorage.removeItem(authStorageKey);
     sessionStorage.removeItem(legacyStorageKey);
     set({ accessToken: null, refreshToken: null, user: null });

@@ -106,7 +106,7 @@ Three tabs at the top, in this order: Billing (service time, the default), Membe
 ## Loading states
 
 One rule: app-level changes use the global loading screen; switching inside the app
-uses skeletons (`src/components/wayline/skeletons.tsx`). No spinners, bars or bare
+uses skeletons only when that resource has no cached result (`src/components/wayline/skeletons.tsx`). No spinners, bars or bare
 "Loading…" text.
 
 - Global screen: first load, session and organization checks in route guards
@@ -122,3 +122,24 @@ The profile has no nav item: the avatar chip at the bottom of the sidebar opens 
 On the review page the decision bar stays fixed with 32px side gutters and a 16px
 bottom inset inside the content card (16px sides and 12px bottom on phones). The
 preview canvas and task navigator remain flush, including the "Whole plan" row.
+
+## Cached reads and quiet refreshes
+
+- Read snapshots live in memory for this browser refresh only. Keys include the
+  environment, account, organization, resource and active filter. Sign-out clears
+  them and invalidates pending writes; switching organizations restores only that
+  organization's data. No response data is persisted to browser storage.
+- Revisiting a page/tab renders its last successful result immediately and requests
+  fresh data in the background. Empty arrays count as successful results. Unchanged
+  JSON data retains its references and does not animate.
+- Service balances and paginated history, request data, graph layouts, comments,
+  members and review diffs retain their snapshots. A history refresh re-reads all
+  previously loaded pages before replacing the visible list, preserving pagination.
+- Changed read-only regions use a short 150ms, 2px reveal with no blur. It preserves
+  the region's flex/grid layout and respects reduced motion. Transient failures keep
+  the last result; cached query responses are discarded on 401/403/404.
+- Executions are keyed by request and review diffs by request/change, so identical
+  node references and moving between reviews cannot display a different result.
+- Editing permission is always checked live. Background updates never reinstall a
+  version over a dirty graph draft. Invitations, device authorization and write
+  commands are not treated as reusable read snapshots.

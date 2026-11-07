@@ -8,6 +8,7 @@ import { formatDateTime } from '@/domain/workbench';
 import { userFacingError } from '@/lib/api/user-facing-error';
 import { cn } from '@/lib/utils';
 import { ListSkeleton, SkeletonLines } from '@/components/wayline/skeletons';
+import { useDataRefresh } from '@/hooks/use-data-refresh';
 
 /**
  * 需求详情页的"服务工时"标签：按任务展示预估、已用、剩余和已扣点数，以及扣除记录。
@@ -17,9 +18,10 @@ export function RequestServiceTime({ requestId, taskTitle }: { requestId: string
   const { t } = useTranslation();
   const usage = useServicePointUsage(requestId);
   const [nodeFilter, setNodeFilter] = useState<string | null>(null);
+  const refresh = useDataRefresh<HTMLDivElement>(usage.data, requestId);
 
   return (
-    <div className="wl-service-panel">
+    <div ref={refresh} className="wl-service-panel">
       <p className="wl-note-text">{t('serviceTime.readonlyRequest')}</p>
       {usage.status === 'ready' && usage.data ? (
         <UsageOverview usage={usage.data} taskTitle={taskTitle} selectedRef={nodeFilter} onSelect={(ref) => setNodeFilter((current) => current === ref ? null : ref)} />
@@ -111,6 +113,7 @@ function DeductionHistory({ requestId, nodeRef, nodeRefs, taskTitle, onNodeChang
   const { t, i18n } = useTranslation();
   const format = useServiceTimeFormat();
   const deductions = useServicePointDeductions(requestId, nodeRef);
+  const refresh = useDataRefresh<HTMLDivElement>(deductions.items, `${requestId}:${nodeRef}`);
   const options = nodeRef && !nodeRefs.includes(nodeRef) ? [...nodeRefs, nodeRef] : nodeRefs;
   const loadMore = () => {
     void deductions.loadMore().catch((error: unknown) => toast.error(userFacingError(error, t)));
@@ -128,7 +131,7 @@ function DeductionHistory({ requestId, nodeRef, nodeRefs, taskTitle, onNodeChang
           </select>
         </label>
       </div>
-      <div className="wl-settings-card wl-service-history">
+      <div ref={refresh} className="wl-settings-card wl-service-history">
         {deductions.status === 'loading' ? <ListSkeleton />
           : deductions.status === 'error' ? <p className="wl-quiet-note">{userFacingError(deductions.error, t)}</p>
             : deductions.items.length === 0 ? <p className="wl-quiet-note">{t(nodeRef ? 'serviceTime.historyEmptyTask' : 'serviceTime.historyEmpty')}</p>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { useDataRefresh } from '@/hooks/use-data-refresh';
 import { ArrowRight, ChevronDown, ChevronRight, Folder, FolderOpen, FolderPlus, GitCompareArrows, GripVertical, MoreHorizontal, PencilLine, Plus, Search, Trash2, TriangleAlert } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
@@ -20,7 +21,9 @@ import { userFacingError } from '@/lib/api/user-facing-error';
 
 export default function RequestsPage() {
   const { t, i18n } = useTranslation();
-  const { currentOrganization, groups, requests, createRequest, createGroup, renameGroup, deleteGroup, moveRequest, reorderGroups } = useWorkbench();
+  const { currentOrganization, groups, requests, refreshWorkspace, createRequest, createGroup, renameGroup, deleteGroup, moveRequest, reorderGroups } = useWorkbench();
+  useEffect(() => { void refreshWorkspace().catch(() => undefined); }, [refreshWorkspace]);
+  const refresh = useDataRefresh<HTMLElement>([groups, requests], currentOrganization?.id ?? '');
   const [params, setParams] = useSearchParams();
   const [createOpen, setCreateOpen] = useState(params.get('create') === '1');
   const [createGroupOpen, setCreateGroupOpen] = useState(false);
@@ -90,7 +93,7 @@ export default function RequestsPage() {
           {(['all', 'planning', 'developing', 'completed'] as const).map((value) => <button key={value} className={cn(status === value && 'is-active')} onClick={() => setStatus(value)}>{value === 'all' ? t('common.all') : t(`status.${value}`)}</button>)}
         </div>
       </div>
-      <section className="wl-request-tree" role="tree" aria-label={t('requests.listAria')} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropTarget(null); }}>
+      <section ref={refresh} className="wl-request-tree" role="tree" aria-label={t('requests.listAria')} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropTarget(null); }}>
         <div className="wl-request-tree__head"><span>{t('requests.treeTitle')}</span><span>{t('requests.columnStatus')}</span><span>{t('requests.columnUpdated')}</span><span /></div>
         {scopedGroups.map((group) => {
           const expanded = expandedGroups.has(group.id);

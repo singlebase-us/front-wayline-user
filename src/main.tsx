@@ -6,6 +6,7 @@ import '@fontsource/lato/700.css';
 import '@fontsource/lato/900.css';
 import './i18n';
 import '../src/css/globals.css';
+import './css/data-refresh.css';
 import App from './App.tsx';
 import { Toaster } from './components/ui/sonner.tsx';
 import { WorkbenchProvider } from './context/workbench-context.tsx';

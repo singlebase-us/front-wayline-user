@@ -26,6 +26,7 @@ import { formatDateTime, type OrganizationInvitation } from '@/domain/workbench'
 import { userFacingError } from '@/lib/api/user-facing-error';
 import { cn } from '@/lib/utils';
 import { ListSkeleton } from '@/components/wayline/skeletons';
+import { useDataRefresh } from '@/hooks/use-data-refresh';
 
 const settingsTabs = ['billing', 'members', 'info'] as const;
 type SettingsTab = (typeof settingsTabs)[number];
@@ -43,6 +44,7 @@ export default function OrganizationSettingsPage() {
     loadOrganizationAccess,
     revokeInvitation,
   } = useWorkbench();
+  const membersRefresh = useDataRefresh<HTMLDivElement>([members, invitations], currentOrganization?.id ?? '');
   const [name, setName] = useState(currentOrganization?.name ?? '');
   const [createOpen, setCreateOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -98,7 +100,7 @@ export default function OrganizationSettingsPage() {
       </form>
       )}
       {tab === 'members' && (
-      <div className="wl-settings-grid">
+      <div ref={membersRefresh} className="wl-settings-grid">
         <section className="wl-settings-card">
           <div className="wl-settings-card__heading"><div><h2>{t('organization.members')}</h2><p>{t('organization.membersDescription')}</p></div></div>
           {membersLoaded ? (
