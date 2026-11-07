@@ -4,10 +4,10 @@ import { defaultApiBaseUrl, objectContentUrl, parseApiBaseUrl } from './config';
 describe('API environment config', () => {
   it('uses a different Gateway URL for development and production builds', () => {
     expect(defaultApiBaseUrl('development')).toBe(
-      'https://back-wayline-gateway-dev.wayline-cc4.workers.dev',
+      'https://test.back.wayline.studio',
     );
     expect(defaultApiBaseUrl('production')).toBe(
-      'https://back-wayline-gateway-prod.wayline-cc4.workers.dev',
+      'https://back.wayline.studio',
     );
     expect(defaultApiBaseUrl('development')).not.toBe(defaultApiBaseUrl('production'));
   });

@@ -26,8 +26,10 @@ User 端采用 **Vite 构建环境**，不提供 Admin 的运行时 DEV/PROD 切
 
 | 构建模式 | 配置文件 | `VITE_API_BASE_URL` 默认值 |
 | --- | --- | --- |
-| development | `.env.development` | `https://back-wayline-gateway-dev.wayline-cc4.workers.dev` |
-| production | `.env.production` | `https://back-wayline-gateway-prod.wayline-cc4.workers.dev` |
+| development | `.env.development` | `https://test.back.wayline.studio` |
+| production | `.env.production` | `https://back.wayline.studio` |
+
+2026-11-08 核对 Cloudflare 配置：Gateway 已关闭 `workers.dev` 入口，默认地址使用上述自定义域名。
 
 业务 Service 只使用 `apiBaseUrl`，不读取 `MODE`、不拼接环境域名。部署系统可以覆盖
 `VITE_API_BASE_URL`；允许绝对 HTTP(S) URL，也允许以 `/` 开头的同源反向代理路径。Base URL 在启动时

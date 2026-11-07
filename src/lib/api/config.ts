@@ -1,5 +1,6 @@
-const defaultDevelopmentBaseUrl = 'https://back-wayline-gateway-dev.wayline-cc4.workers.dev';
-const defaultProductionBaseUrl = 'https://back-wayline-gateway-prod.wayline-cc4.workers.dev';
+// The gateways disable workers.dev and are served through these custom domains.
+const defaultDevelopmentBaseUrl = 'https://test.back.wayline.studio';
+const defaultProductionBaseUrl = 'https://back.wayline.studio';
 const defaultObjectBaseUrl = 'https://pdkgwytjwbiqsffuikxf.supabase.co/storage/v1/object/public/wayline';
 
 export type ApiEnvironment = 'development' | 'production';
