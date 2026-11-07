@@ -26,7 +26,11 @@ export function GlobalLoadingScreen() {
 
   return (
     <Dialog open={active}>
-      <DialogContent className="wl-global-loading" overlayClassName="wl-global-loading-backdrop" data-phase={visiblePhase}
+      <DialogContent
+        // Replace the dialog's centring utilities outright (tailwind-merge drops the originals).
+        // A CSS `translate: none` reset is not enough: the production minifier folds it into `transform`.
+        className="wl-global-loading top-0 left-0 translate-x-0 translate-y-0 w-screen max-w-none sm:max-w-none h-dvh rounded-none ring-0"
+        overlayClassName="wl-global-loading-backdrop" data-phase={visiblePhase}
         data-boot={boot || undefined} showCloseButton={false} aria-describedby={undefined}>
         <DialogTitle className="sr-only">{t('common.loading')}</DialogTitle>
         <div className="wl-global-loading__content" aria-busy={!done}>

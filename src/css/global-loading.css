@@ -1,6 +1,6 @@
 /* Full-screen loading screen: first load and app-wide changes. Timings mirror global-loading-store.ts. */
 .wl-global-loading-backdrop[data-slot='dialog-overlay'] { background: transparent; backdrop-filter: none; animation: none; transition: none; }
-.wl-global-loading[data-slot='dialog-content'] { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; width: 100vw; height: 100dvh; max-width: none; margin: 0; padding: 24px; border: 0; border-radius: 0 !important; background: var(--primary); color: white; box-shadow: none !important; transform: none; translate: none; outline: none; animation: wl-global-loading-cover 420ms ease both; }
+.wl-global-loading[data-slot='dialog-content'] { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; width: 100vw; height: 100dvh; max-width: none; margin: 0; padding: 24px; border: 0; border-radius: 0 !important; background: var(--primary); color: white; box-shadow: none !important; outline: none; animation: wl-global-loading-cover 420ms ease both; }
 .wl-global-loading[data-boot] { animation: none; }
 .wl-global-loading__content { display: flex; width: min(340px, 80vw); align-items: center; flex-direction: column; gap: 38px; animation: wl-global-loading-arrive 750ms cubic-bezier(.22, 1, .36, 1) both; }
 .wl-global-loading .wl-brand { color: white; font-size: clamp(25px, 5vw, 34px); letter-spacing: 6px; gap: 20px; line-height: 1; white-space: nowrap; }
