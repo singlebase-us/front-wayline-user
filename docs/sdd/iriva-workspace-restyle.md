@@ -32,6 +32,9 @@ at the root and driven by `src/stores/global-loading-store.ts`:
 - App-wide changes go through `runGlobalTransition(change)`: language and organization
   switches. The screen fully covers the page before `change` runs, then uncovers.
 - No blur anywhere in the loading or language-switch motion; reduced motion skips waits.
+- The loading wordmark uses inline SVG outlines from the bundled DM Sans 700 font
+  (see `public/fonts/DM-Sans-LICENSE.txt`). It has no font or image request dependency,
+  so delayed fonts cannot change its lettering or dimensions during the transition.
 
 ## Restraint rules
 
@@ -116,4 +119,6 @@ uses skeletons (`src/components/wayline/skeletons.tsx`). No spinners, bars or ba
   invitation and device-code checks. "Load more" keeps its inline button text.
 
 The profile has no nav item: the avatar chip at the bottom of the sidebar opens it.
-On the review page the decision bar is pinned to the bottom edge of the content card.
+On the review page the decision bar stays fixed with 32px side gutters and a 16px
+bottom inset inside the content card (16px sides and 12px bottom on phones). The
+preview canvas and task navigator remain flush, including the "Whole plan" row.

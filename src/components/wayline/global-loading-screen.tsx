@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { BrandWordmark } from '@/components/wayline/brand';
+import { LoadingWordmark } from '@/components/wayline/brand';
 import { useWorkbench } from '@/context/workbench-context';
 import { finishBootLoading, holdGlobalLoading, useGlobalLoadingStore } from '@/stores/global-loading-store';
 import '@/css/global-loading.css';
@@ -35,7 +35,7 @@ export function GlobalLoadingScreen() {
         data-boot={boot || instant || undefined} showCloseButton={false} aria-describedby={undefined}>
         <DialogTitle className="sr-only">{t('common.loading')}</DialogTitle>
         <div className="wl-global-loading__content" aria-busy={!done}>
-          <span className="wl-brand"><BrandWordmark /></span>
+          <LoadingWordmark />
           <div className="wl-global-loading__bar" role="progressbar" aria-label={t('common.loading')}
             aria-valuemin={0} aria-valuemax={100} aria-valuenow={done ? 100 : undefined}>
             <span />
