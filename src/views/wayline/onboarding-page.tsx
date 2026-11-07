@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useWorkbench } from '@/context/workbench-context';
 import { userFacingError } from '@/lib/api/user-facing-error';
+import { runGlobalTransition } from '@/stores/global-loading-store';
 
 export default function OnboardingPage() {
   const { t } = useTranslation();
@@ -24,8 +25,8 @@ export default function OnboardingPage() {
     submittingRef.current = true;
     setSubmitting(true);
     try {
-      await createOrganization(name);
-      navigate('/');
+      // Creating the first organization switches into it: an app-level change.
+      await runGlobalTransition(async () => { await createOrganization(name); navigate('/'); });
     } catch (error) {
       toast.error(userFacingError(error, t));
     } finally {

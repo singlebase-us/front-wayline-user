@@ -22,6 +22,7 @@ import { cliDeviceAuthApi } from '@/lib/api/services';
 import type { InspectedCliDeviceAuthorization } from '@/lib/api/types';
 import { ApiError } from '@/lib/api/errors';
 import { userFacingError } from '@/lib/api/user-facing-error';
+import { SkeletonLines } from '@/components/wayline/skeletons';
 
 type Decision = 'approve' | 'deny';
 type Result = 'approved' | 'denied';
@@ -149,9 +150,7 @@ export default function DeviceActivationPage() {
               </p>
 
               {loading ? (
-                <div className="wl-device-auth-loading" role="status" aria-label={t('deviceAuth.entry.checking')}>
-                  <span /><span /><span /><span /><span /><span /><span /><span />
-                </div>
+                <SkeletonLines lines={3} className="wl-skeleton--card" />
               ) : (
                 <form className="wl-device-code-form" onSubmit={submitCode}>
                   <label htmlFor="device-code">{t('deviceAuth.entry.codeLabel')}</label>

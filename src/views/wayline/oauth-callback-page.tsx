@@ -2,8 +2,7 @@ import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
-import { Brand } from '@/components/wayline/brand';
-import { LanguageSwitcher } from '@/components/wayline/language-switcher';
+import { HoldGlobalLoading } from '@/components/wayline/global-loading-screen';
 import { useWorkbench } from '@/context/workbench-context';
 import { consumeGitHubOAuthCallback } from '@/lib/oauth';
 
@@ -27,6 +26,7 @@ export default function OAuthCallbackPage() {
     void complete();
     return () => { active = false; };
   }, [navigate, signInWithGitHub, t]);
-  return <main className="wl-centered-page"><LanguageSwitcher floating /><Brand /><div className="wl-loader" /><h1>{t('oauth.title')}</h1><p>{t('oauth.description')}</p></main>;
+  // Completing sign-in is an app-level change: the global loading screen covers it.
+  return <HoldGlobalLoading />;
 }
 

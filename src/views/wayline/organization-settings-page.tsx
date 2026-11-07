@@ -25,6 +25,7 @@ import { useWorkbench } from '@/context/workbench-context';
 import { formatDateTime, type OrganizationInvitation } from '@/domain/workbench';
 import { userFacingError } from '@/lib/api/user-facing-error';
 import { cn } from '@/lib/utils';
+import { ListSkeleton } from '@/components/wayline/skeletons';
 
 const settingsTabs = ['billing', 'members', 'info'] as const;
 type SettingsTab = (typeof settingsTabs)[number];
@@ -115,7 +116,7 @@ export default function OrganizationSettingsPage() {
                 ))}
               </ul>
             ) : <p className="wl-quiet-note">{t('organization.membersEmpty')}</p>
-          ) : <p className="wl-quiet-note">{t('organization.loading')}</p>}
+          ) : <ListSkeleton rows={2} />}
         </section>
 
         <section className="wl-settings-card">
@@ -151,7 +152,7 @@ export default function OrganizationSettingsPage() {
                 ))}
               </ul>
             ) : <p className="wl-quiet-note">{t('organization.invitationsEmpty')}</p>
-          ) : <p className="wl-quiet-note">{t('organization.loading')}</p>}
+          ) : <ListSkeleton rows={2} />}
         </section>
       </div>
       )}

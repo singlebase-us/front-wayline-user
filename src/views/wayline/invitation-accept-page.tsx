@@ -13,6 +13,8 @@ import { ApiError } from '@/lib/api/errors';
 import { signInPath, signUpPath } from '@/lib/auth-return';
 import { userFacingError } from '@/lib/api/user-facing-error';
 import { decideInvitationRoute } from '@/routes/route-guards';
+import { SkeletonLines } from '@/components/wayline/skeletons';
+import { runGlobalTransition } from '@/stores/global-loading-store';
 
 function invitationError(error: unknown, t: TFunction): string {
   if (error instanceof ApiError) {
@@ -59,7 +61,7 @@ export default function InvitationAcceptPage() {
     setNotice('');
     try {
       await acceptInvitation(token);
-      navigate('/', { replace: true });
+      await runGlobalTransition(() => navigate('/', { replace: true }));
     } catch (error) {
       const message = invitationError(error, t);
       if (error instanceof ApiError && String(error.code) === '422004') {
@@ -97,7 +99,7 @@ export default function InvitationAcceptPage() {
             <>
               <h1>{t('invitation.checking')}</h1>
               <p className="wl-device-auth-lead">{t('invitation.checkingDescription')}</p>
-              <div className="wl-device-auth-loading" role="status" aria-label={t('invitation.checking')}><span /><span /><span /><span /><span /><span /><span /><span /></div>
+              <SkeletonLines lines={3} className="wl-skeleton--card" />
             </>
           )}
 

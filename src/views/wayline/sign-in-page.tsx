@@ -11,6 +11,7 @@ import { requestGoogleCredential } from '@/lib/google-oauth';
 import { GitHubMark } from '@/components/wayline/github-mark';
 import { userFacingError } from '@/lib/api/user-facing-error';
 import { forgotPasswordPath, returnToFromSearch, signUpPath } from '@/lib/auth-return';
+import { runGlobalTransition } from '@/stores/global-loading-store';
 
 const previewEnabled = import.meta.env.DEV && import.meta.env.VITE_UI_PREVIEW === 'true';
 
@@ -29,7 +30,8 @@ export default function SignInPage() {
     setSubmitting(true);
     try {
       await signIn(email, password);
-      navigate(returnTo, { replace: true });
+      // Entering the workspace is an app-level change; errors above stay on the form.
+      await runGlobalTransition(() => navigate(returnTo, { replace: true }));
     } catch (error) {
       toast.error(userFacingError(error, t));
     } finally {
@@ -41,7 +43,7 @@ export default function SignInPage() {
     setSubmitting(true);
     void requestGoogleCredential()
       .then((credential) => signInWithGoogle(credential))
-      .then(() => navigate(returnTo, { replace: true }))
+      .then(() => runGlobalTransition(() => navigate(returnTo, { replace: true })))
       .catch(() => {
         toast.error(t('signIn.oauthUnavailable'));
       })

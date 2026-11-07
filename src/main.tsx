@@ -7,7 +7,6 @@ import '@fontsource/lato/900.css';
 import './i18n';
 import '../src/css/globals.css';
 import App from './App.tsx';
-import Spinner from './views/spinner/Spinner.tsx';
 import { Toaster } from './components/ui/sonner.tsx';
 import { WorkbenchProvider } from './context/workbench-context.tsx';
 import { BootLoadingSignal, GlobalLoadingScreen } from './components/wayline/global-loading-screen.tsx';
@@ -24,7 +23,7 @@ createRoot(document.getElementById('root')!).render(
     <Suspense fallback={null}>
       <ActiveWorkbenchProvider>
         <BootLoadingSignal />
-        <Suspense fallback={<Spinner />}>
+        <Suspense fallback={null}>
           <App />
           <Toaster theme="light" position="bottom-right" />
         </Suspense>

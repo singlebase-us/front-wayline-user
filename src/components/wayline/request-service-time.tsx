@@ -7,6 +7,7 @@ import type { ServicePointUsage } from '@/domain/service-points';
 import { formatDateTime } from '@/domain/workbench';
 import { userFacingError } from '@/lib/api/user-facing-error';
 import { cn } from '@/lib/utils';
+import { ListSkeleton, SkeletonLines } from '@/components/wayline/skeletons';
 
 /**
  * 需求详情页的"服务工时"标签：按任务展示预估、已用、剩余和已扣点数，以及扣除记录。
@@ -25,7 +26,7 @@ export function RequestServiceTime({ requestId, taskTitle }: { requestId: string
       ) : usage.status === 'error' ? (
         <div className="wl-empty wl-empty--panel"><span>{t('serviceTime.usageLabel')}</span><h3>{userFacingError(usage.error, t)}</h3></div>
       ) : (
-        <div className="wl-empty wl-empty--panel"><div className="wl-loader" /><p>{t('common.loading')}</p></div>
+        <SkeletonLines lines={3} className="wl-skeleton--panel" />
       )}
       <DeductionHistory
         requestId={requestId}
@@ -128,7 +129,7 @@ function DeductionHistory({ requestId, nodeRef, nodeRefs, taskTitle, onNodeChang
         </label>
       </div>
       <div className="wl-settings-card wl-service-history">
-        {deductions.status === 'loading' ? <p className="wl-quiet-note">{t('common.loading')}</p>
+        {deductions.status === 'loading' ? <ListSkeleton />
           : deductions.status === 'error' ? <p className="wl-quiet-note">{userFacingError(deductions.error, t)}</p>
             : deductions.items.length === 0 ? <p className="wl-quiet-note">{t(nodeRef ? 'serviceTime.historyEmptyTask' : 'serviceTime.historyEmpty')}</p>
               : (

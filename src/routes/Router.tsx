@@ -4,7 +4,7 @@ import { useWorkbench } from '@/context/workbench-context';
 import { returnToFromSearch, signInPath } from '@/lib/auth-return';
 import { decidePublicOnlyRoute, decideWorkspaceRoute } from './route-guards';
 import Loadable from '@/layouts/full/shared/loadable/Loadable';
-import Spinner from '@/views/spinner/Spinner';
+import { HoldGlobalLoading } from '@/components/wayline/global-loading-screen';
 import RouteErrorPage from '@/views/wayline/route-error-page';
 
 const AppShell = Loadable(lazy(() => import('@/layouts/wayline/app-shell')));
@@ -30,7 +30,8 @@ const NotFoundPage = Loadable(lazy(() => import('@/views/wayline/not-found-page'
 function AuthenticatedRoute() {
   const { ready, user } = useWorkbench();
   const location = useLocation();
-  if (!ready) return <Spinner />;
+  // Session and organization checks are app-level waits: keep the global loading screen up.
+  if (!ready) return <HoldGlobalLoading />;
   if (!user) return <Navigate to={signInPath(`${location.pathname}${location.search}`)} replace />;
   return <Outlet />;
 }
@@ -43,7 +44,7 @@ function WorkspaceRoute() {
     organizationCount: organizations.length,
     pathname: location.pathname,
   });
-  if (decision.type === 'loading') return <Spinner />;
+  if (decision.type === 'loading') return <HoldGlobalLoading />;
   if (decision.type === 'redirect') return <Navigate to={decision.to} replace />;
   return <Outlet />;
 }
@@ -58,7 +59,7 @@ function PublicOnlyRoute() {
     organizationCount: organizations.length,
     returnTo: returnToFromSearch(location.search),
   });
-  if (decision.type === 'loading') return <Spinner />;
+  if (decision.type === 'loading') return <HoldGlobalLoading />;
   if (decision.type === 'redirect') return <Navigate to={decision.to} replace />;
   return <Outlet />;
 }

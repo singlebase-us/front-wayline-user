@@ -36,6 +36,9 @@ code, pre { font-family: var(--font-mono); }
 .wl-nav-item:hover { background: #dce8ee; }
 .wl-nav-item.is-active { background: #cfE2ec; color: #163e52; font-weight: 700; }
 .wl-sidebar__footer { padding: 14px 12px; }
+.wl-user-chip { flex: 1; min-width: 0; margin: -6px; padding: 6px; border-radius: 6px; color: inherit; }
+.wl-user-chip:hover { background: #dce8ee; }
+.wl-user-chip.is-active { background: #cfe2ec; }
 .wl-user-chip strong { font-size: 13px; }
 .wl-user-chip small { font-size: 12px; }
 .wl-avatar { border: 0; border-radius: 7px; background: #d4e5ee; color: #174e68; overflow: hidden; font-weight: 700; }
@@ -222,4 +225,44 @@ code, pre { font-family: var(--font-mono); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+/* Skeletons (skeletons.tsx): internal switching. One tint, one gentle pulse; reduced motion stops it. */
+.wl-skeleton [data-slot='skeleton'] { border-radius: 6px; background: #e9eff2; }
+.wl-skeleton__line { height: 12px; }
+.wl-skeleton__line--small { height: 10px; }
+.wl-skeleton__title { width: 32%; height: 30px; }
+.wl-skeleton__block { height: 120px; border-radius: 8px !important; }
+.wl-skeleton__block--tall { height: 260px; }
+.wl-skeleton__pill { flex: none; width: 76px; height: 22px; }
+.wl-skeleton--lines, .wl-skeleton--page, .wl-skeleton--thread { display: flex; flex-direction: column; gap: 10px; }
+.wl-skeleton--page { gap: 14px; padding-top: 4px; }
+.wl-skeleton--page .wl-skeleton__block:first-of-type { margin-top: 18px; }
+.wl-skeleton--list { display: flex; flex-direction: column; }
+.wl-skeleton__row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.wl-skeleton__row:last-child { border-bottom: 0; }
+.wl-skeleton__row > div { display: flex; flex: 1; flex-direction: column; gap: 8px; }
+.wl-skeleton--thread { gap: 20px; }
+.wl-skeleton__message { display: flex; flex-direction: column; gap: 8px; max-width: 560px; }
+.wl-skeleton--graph { display: flex; flex: 1; align-items: center; justify-content: center; gap: 48px; min-height: 0; height: 100%; padding: 24px; background: var(--muted); }
+.wl-skeleton__graph-column { display: flex; flex-direction: column; gap: 28px; }
+.wl-skeleton__card { width: 150px; height: 88px; border-radius: 8px !important; }
+.wl-skeleton__card--goal { width: 120px; height: 64px; }
+@media (max-width: 820px) {
+  .wl-skeleton--graph { gap: 20px; }
+  .wl-skeleton__card { width: 64px; height: 48px; }
+  .wl-skeleton__card--goal { width: 56px; height: 40px; }
+}
+.wl-skeleton--card { margin-top: 28px; }
+.wl-skeleton--panel { padding: 18px; border: 1px solid var(--border); border-radius: 8px; }
+
+/* Review: the decision bar is pinned to the bottom edge of the content card and never moves.
+   The page reserves room for it so the last content can scroll clear of it. */
+.wl-review-page { padding-bottom: 96px; }
+.wl-review-actions { position: fixed; z-index: 30; right: var(--frame); bottom: var(--frame); left: calc(var(--frame) + var(--sidebar-width));
+  padding: 14px 32px; border: 0; border-top: 1px solid var(--border); border-radius: 0 0 8px 0; background: white; backdrop-filter: none; }
+.wl-review-actions small { font-size: 13px; }
+@media (max-width: 820px) {
+  .wl-review-page { padding-bottom: 188px; }
+  .wl-review-actions { position: fixed; right: 0; bottom: 0; left: 0; padding: 12px 16px; border-radius: 0; flex-direction: column; align-items: stretch; }
 }

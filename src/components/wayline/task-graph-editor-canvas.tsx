@@ -28,6 +28,7 @@ import { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitl
 import type { DeveloperProfile, TaskExecution, TaskGraphVersionNode, TaskGraphVersionPayload } from '@/domain/workbench';
 import { formatDuration } from '@/domain/workbench';
 import type { TaskGraphEdgeVisualChange, TaskGraphNodeVisualChange, TaskGraphVisualChanges } from '@/domain/task-graph-approval-preview';
+import { GraphSkeleton } from '@/components/wayline/skeletons';
 
 const nodeWidth = 252;
 const taskNodeHeight = 150;
@@ -303,7 +304,6 @@ export function TaskGraphViewerCanvas({
   guided?: boolean;
   onPaneClick?: () => void;
 }) {
-  const { t } = useTranslation();
   const [elements, setElements] = useState<{ nodes: TaskFlowNode[]; edges: TaskFlowEdge[] } | null>(null);
 
   useEffect(() => {
@@ -315,7 +315,7 @@ export function TaskGraphViewerCanvas({
     return () => { active = false; };
   }, [changes, payload]);
 
-  if (!elements) return <div className="wl-graph-flow-loading">{t('requestDetail.graphLoading')}</div>;
+  if (!elements) return <GraphSkeleton />;
 
   return (
     <TaskGraphFlow

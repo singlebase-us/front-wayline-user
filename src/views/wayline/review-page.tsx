@@ -14,6 +14,7 @@ import { useWorkbench } from '@/context/workbench-context';
 import { buildTaskGraphApprovalPreview } from '@/domain/task-graph-approval-preview';
 import { formatDateTime } from '@/domain/workbench';
 import { userFacingError } from '@/lib/api/user-facing-error';
+import { PageSkeleton } from '@/components/wayline/skeletons';
 
 export default function ReviewPage() {
   const { t, i18n } = useTranslation();
@@ -70,7 +71,7 @@ export default function ReviewPage() {
   useEffect(() => { setSelectedPreviewNodeRef(null); }, [approvalPreview]);
 
   if (!request || !change) return loading
-    ? <div className="wl-centered-page"><div className="wl-loader" /><p>{t('common.loading')}</p></div>
+    ? <PageSkeleton />
     : <div className="wl-centered-page"><h1>{t('review.notFound')}</h1><Link to="/requests">{t('review.backToList')}</Link></div>;
   const actionable = change.status === 'waiting_review';
   const submitFeedback = async (event: FormEvent) => {

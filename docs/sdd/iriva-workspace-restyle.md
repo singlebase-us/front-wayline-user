@@ -99,3 +99,21 @@ published/in-plan never shifts the scroll position. The empty state carries the 
 Three tabs at the top, in this order: Billing (service time, the default), Members
 (members and invitations) and Details (name, status and access). `?tab=members` /
 `?tab=info` open the other tabs directly.
+
+## Loading states
+
+One rule: app-level changes use the global loading screen; switching inside the app
+uses skeletons (`src/components/wayline/skeletons.tsx`). No spinners, bars or bare
+"Loading…" text.
+
+- Global screen: first load, session and organization checks in route guards
+  (`HoldGlobalLoading`), OAuth completion, entering the workspace after sign-in /
+  sign-up / accepting an invitation, sign-out, creating an organization, switching
+  organization or language. Requests that can fail on the form (wrong password) run
+  first with the button's own pending state; only the move into the workspace is covered.
+- Skeletons: lazy page chunks (`Loadable`), page data (request detail, review,
+  editor), graph canvases, comment threads, member and invitation lists, service time,
+  invitation and device-code checks. "Load more" keeps its inline button text.
+
+The profile has no nav item: the avatar chip at the bottom of the sidebar opens it.
+On the review page the decision bar is pinned to the bottom edge of the content card.

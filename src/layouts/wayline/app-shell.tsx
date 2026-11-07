@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
-import { Building2, ChevronDown, CircleHelp, FileStack, LayoutDashboard, LogOut, Menu, Settings, UserRound, X } from 'lucide-react';
+import { Building2, ChevronDown, CircleHelp, FileStack, LayoutDashboard, LogOut, Menu, Settings, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { CreateOrganizationDialog } from '@/components/wayline/create-organization-dialog';
 import { Brand } from '@/components/wayline/brand';
@@ -14,7 +14,6 @@ import { objectContentUrl } from '@/lib/api/config';
 const navItems = [
   { to: '/', labelKey: 'nav.overview', icon: LayoutDashboard, end: true },
   { to: '/requests', labelKey: 'nav.requests', icon: FileStack, end: false },
-  { to: '/settings/profile', labelKey: 'nav.profile', icon: UserRound, end: false },
   { to: '/settings/organization', labelKey: 'nav.organization', icon: Settings, end: false },
   { to: '/faq', labelKey: 'nav.faq', icon: CircleHelp, end: false },
 ];
@@ -33,7 +32,7 @@ export default function AppShell() {
   const { pathname } = useLocation();
   // The main card scrolls on its own (desktop), so a new page must start at its top.
   useEffect(() => { main.current?.scrollTo(0, 0); window.scrollTo(0, 0); }, [pathname]);
-  const logout = async () => { await signOut(); navigate('/sign-in'); };
+  const logout = () => runGlobalTransition(async () => { await signOut(); navigate('/sign-in'); });
 
   return (
     <div className="wl-app-shell">
@@ -63,7 +62,10 @@ export default function AppShell() {
           ))}
         </nav>
         <div className="wl-sidebar__footer">
-          <div className="wl-user-chip"><span className="wl-avatar">{avatarUrl ? <img src={avatarUrl} alt="" /> : user?.displayName.slice(0, 2).toUpperCase()}</span><span><strong>{user?.displayName}</strong><small>{user?.email}</small></span></div>
+          {/* The avatar is the way into the profile; it has no separate nav item. */}
+          <NavLink to="/settings/profile" onClick={() => setMobileOpen(false)} className={({ isActive }) => cn('wl-user-chip', isActive && 'is-active')} aria-label={`${t('nav.profile')}: ${user?.displayName ?? ''}`} title={t('nav.profile')}>
+            <span className="wl-avatar">{avatarUrl ? <img src={avatarUrl} alt="" /> : user?.displayName.slice(0, 2).toUpperCase()}</span><span><strong>{user?.displayName}</strong><small>{user?.email}</small></span>
+          </NavLink>
           <Button variant="ghost" size="icon" onClick={() => void logout()} aria-label={t('nav.signOut')}><LogOut /></Button>
         </div>
       </aside>

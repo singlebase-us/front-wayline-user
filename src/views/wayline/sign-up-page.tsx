@@ -8,6 +8,7 @@ import { Field } from '@/components/wayline/field';
 import { useWorkbench } from '@/context/workbench-context';
 import { userFacingError } from '@/lib/api/user-facing-error';
 import { returnToFromSearch, signInPath } from '@/lib/auth-return';
+import { runGlobalTransition } from '@/stores/global-loading-store';
 
 export default function SignUpPage() {
   const { t } = useTranslation();
@@ -29,7 +30,7 @@ export default function SignUpPage() {
     setSubmitting(true);
     try {
       await signUp({ username, email, password });
-      navigate(returnTo === '/' ? '/onboarding' : returnTo, { replace: true });
+      await runGlobalTransition(() => navigate(returnTo === '/' ? '/onboarding' : returnTo, { replace: true }));
     } catch (error) {
       toast.error(userFacingError(error, t));
     } finally {

@@ -9,6 +9,7 @@ import { servicePointEntryKinds, type ServicePointEntry, type ServicePointEntryK
 import { formatDateTime } from '@/domain/workbench';
 import { userFacingError } from '@/lib/api/user-facing-error';
 import { cn } from '@/lib/utils';
+import { ListSkeleton, SkeletonLines } from '@/components/wayline/skeletons';
 
 type KindFilter = ServicePointEntryKind | 'all';
 
@@ -39,7 +40,7 @@ export function OrganizationServiceTime({ organizationId }: { organizationId: st
             : t('serviceTime.balanceNeverFunded')}</p>
         </div>
       ) : (
-        <p className="wl-quiet-note">{account.status === 'error' ? userFacingError(account.error, t) : t('common.loading')}</p>
+        account.status === 'error' ? <p className="wl-quiet-note">{userFacingError(account.error, t)}</p> : <SkeletonLines lines={2} className="wl-skeleton--panel" />
       )}
       <p className="wl-note-text">{t('serviceTime.readonlyOrg')}</p>
 
@@ -54,7 +55,7 @@ export function OrganizationServiceTime({ organizationId }: { organizationId: st
             ))}
           </div>
         </div>
-        {ledger.status === 'loading' ? <p className="wl-quiet-note">{t('common.loading')}</p>
+        {ledger.status === 'loading' ? <ListSkeleton />
           : ledger.status === 'error' ? <p className="wl-quiet-note">{userFacingError(ledger.error, t)}</p>
             : ledger.items.length === 0 ? <p className="wl-quiet-note">{t(kind === 'all' ? 'serviceTime.ledgerEmpty' : 'serviceTime.ledgerEmptyFiltered')}</p>
               : (

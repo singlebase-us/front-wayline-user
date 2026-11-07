@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Field } from '@/components/wayline/field';
 import { useWorkbench } from '@/context/workbench-context';
 import { userFacingError } from '@/lib/api/user-facing-error';
+import { runGlobalTransition } from '@/stores/global-loading-store';
 
 interface CreateOrganizationDialogProps {
   open: boolean;
@@ -36,9 +37,12 @@ export function CreateOrganizationDialog({ open, onOpenChange, onCreated }: Crea
     setSubmitting(true);
 
     try {
-      await createOrganization(organizationName);
-      setName('');
-      onOpenChange(false);
+      // Creating switches to the new organization: an app-level change.
+      await runGlobalTransition(async () => {
+        await createOrganization(organizationName);
+        setName('');
+        onOpenChange(false);
+      });
       onCreated?.();
       toast.success(t('createOrganization.success', { name: organizationName }));
     } catch (error) {

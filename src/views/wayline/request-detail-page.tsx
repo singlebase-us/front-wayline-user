@@ -17,6 +17,7 @@ import { useWorkbench } from '@/context/workbench-context';
 import { formatDateTime, type TaskGraphVersionPayload, type TaskGraphVersionTaskNode } from '@/domain/workbench';
 import { cn } from '@/lib/utils';
 import { userFacingError } from '@/lib/api/user-facing-error';
+import { GraphSkeleton, PageSkeleton, ThreadSkeleton } from '@/components/wayline/skeletons';
 
 type Tab = 'graph' | 'communication' | 'activity' | 'versions' | 'service';
 type GraphView = 'published' | 'snapshot';
@@ -201,7 +202,7 @@ export default function RequestDetailPage() {
   };
 
   if (!request) return loading
-    ? <div className="wl-centered-page"><div className="wl-loader" /><p>{t('common.loading')}</p></div>
+    ? <PageSkeleton />
     : <div className="wl-empty wl-empty--panel"><span>{t('requestDetail.notFoundLabel')}</span><h2>{t('requestDetail.notFound')}</h2><Link to="/requests">{t('requestDetail.backToList')}</Link></div>;
 
   return (
@@ -231,7 +232,7 @@ export default function RequestDetailPage() {
           <section className="wl-graph-canvas">
             <div className="wl-graph-toolbar"><span>{t(view === 'snapshot' ? 'requestDetail.snapshotPlanLabel' : 'requestDetail.publishedPlanLabel')}</span><ToggleGroup spacing={0} value={[view]} onValueChange={(value) => { const next = value[value.length - 1]; if (next === 'published' || next === 'snapshot') switchView(next); }}><ToggleGroupItem value="published" size="sm" variant="outline" className="text-xs">{t('requestDetail.published')}</ToggleGroupItem><ToggleGroupItem value="snapshot" size="sm" variant="outline" className="text-xs">{t('requestDetail.snapshot')}</ToggleGroupItem></ToggleGroup><span>{hasGraph ? t('requestDetail.graphCounts', { tasks: displayPayload!.graph.nodes.filter((node) => node.type === 'task').length, edges: displayPayload!.graph.edges.length }) : ''}</span>{hasGraph ? <Link className="wl-graph-edit-link" to={`/requests/${request.id}/graph`}><PencilRuler />{t('requestDetail.openEditor')}</Link> : <span />}</div>
             {!hasGraph ? (loading || snapshotStatus === 'loading' ? (
-              <div className="wl-graph-empty"><div className="wl-loader" /><p>{t('requestDetail.graphLoading')}</p></div>
+              <GraphSkeleton />
             ) : loadFailed || snapshotStatus === 'error' ? (
               <div className="wl-graph-empty"><h3>{t('common.requestFailed')}</h3></div>
             ) : (
@@ -281,7 +282,7 @@ function TaskUpdates({ comments, commentsStatus, commentCount, onOpenThread }: {
     <section className="wl-comments wl-task-updates">
       <div className="wl-comments__heading"><span><MessageSquare />{t('requestDetail.comments')}</span><em>{shownCommentCount}</em></div>
       {comments.map((item) => <article key={item.id}><header><strong>{item.author || t('requestDetail.deliveryTeam')}</strong><time>{formatDateTime(item.createdAt, i18n.resolvedLanguage)}</time></header><p>{t(`mock.comments.${item.id}`, { defaultValue: item.content })}</p></article>)}
-      {commentsStatus === 'loading' && <p className="wl-muted">{t('requestDetail.commentsLoading')}</p>}
+      {commentsStatus === 'loading' && <ThreadSkeleton messages={1} />}
       {commentsStatus === 'error' && <p className="wl-muted">{t('common.requestFailed')}</p>}
       {commentsStatus === 'ready' && comments.length === 0 && <p className="wl-muted">{t('requestDetail.noComments')}</p>}
       <button type="button" className="wl-text-link wl-task-updates__open" onClick={onOpenThread}>{t('requestDetail.openThread')}</button>
@@ -347,7 +348,7 @@ function CommunicationPanel({ requestId, graph, selectedRef, onSelect }: { reque
       <section className="wl-communication__thread" aria-label={activeTask ? t(`mock.nodes.${activeTask.ref}.title`, { defaultValue: activeTask.title }) : undefined}>
         <h2>{activeTask ? t(`mock.nodes.${activeTask.ref}.title`, { defaultValue: activeTask.title }) : ''}</h2>
         <div className="wl-communication__messages">
-          {status === 'loading' && <p className="wl-muted">{t('requestDetail.commentsLoading')}</p>}
+          {status === 'loading' && <ThreadSkeleton />}
           {status === 'error' && <p className="wl-muted">{t('common.requestFailed')}</p>}
           {status === 'ready' && thread.length === 0 && <p className="wl-muted">{t('requestDetail.noComments')}</p>}
           {thread.map((item) => (

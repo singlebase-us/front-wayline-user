@@ -44,6 +44,7 @@ import {
 import { formatDateTime, formatDuration, type DeliveryChange, type DeliveryVersion, type TaskGraphVersionNode } from '@/domain/workbench';
 import { userFacingError } from '@/lib/api/user-facing-error';
 import { accessStateAfterLeaseError, graphEditorCanvasState, type GraphEditorAccessState } from './task-graph-editor-state';
+import { GraphSkeleton, PageSkeleton } from '@/components/wayline/skeletons';
 
 type EditorWriteAction = 'save' | 'submit';
 type EditorWriteResult = DeliveryVersion | DeliveryChange | null;
@@ -203,7 +204,7 @@ export default function TaskGraphEditorPage() {
   }, [connectionSourceId, payload]);
 
   if (!request) return loading
-    ? <div className="wl-centered-page"><div className="wl-loader" /><p>{t('common.loading')}</p></div>
+    ? <PageSkeleton />
     : <NotFound />;
 
   const updateSelectedNode = (updater: (node: TaskGraphVersionNode) => TaskGraphVersionNode) => {
@@ -353,7 +354,7 @@ export default function TaskGraphEditorPage() {
       {connectionSourceId && <div className="wl-editor-notice">{t('graphEditor.connectionNotice')} <button type="button" onClick={() => setConnectionSourceId(null)}>{t('common.cancel')}</button></div>}
       <div className="wl-editor-workspace">
         <section ref={canvasElement} className="wl-editor-canvas" aria-label={t('graphEditor.canvas')}>
-          {canvasState === 'loading' ? <div className="wl-editor-canvas-state" role="status"><div className="wl-loader" /><strong>{t('graphEditor.loading')}</strong><span>{t('graphEditor.loadingDescription')}</span></div> : canvasState === 'error' ? <div className="wl-editor-canvas-state is-error" role="alert"><LockKeyhole /><strong>{t('graphEditor.loadFailed')}</strong><span>{t('graphEditor.loadFailedDescription')}</span></div> : <TaskGraphEditorCanvas
+          {canvasState === 'loading' ? <GraphSkeleton /> : canvasState === 'error' ? <div className="wl-editor-canvas-state is-error" role="alert"><LockKeyhole /><strong>{t('graphEditor.loadFailed')}</strong><span>{t('graphEditor.loadFailedDescription')}</span></div> : <TaskGraphEditorCanvas
             nodes={nodes}
             edges={edges}
             executions={executions}
