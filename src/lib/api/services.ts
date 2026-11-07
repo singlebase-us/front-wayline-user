@@ -193,6 +193,9 @@ export const taskCommentsApi = {
         params: { node_refs: nodeRefs.join(',') },
       }),
     ),
+  /** Customer reply on a task thread. Execution state itself stays read-only for Hub Users. */
+  create: (id: string, nodeRef: string, content: string) =>
+    dataOf<unknown>(apiClient.post(`${hubBase}/delivery-requests/${id}/task-graph/nodes/${encodeURIComponent(nodeRef)}/comments`, { content })),
 };
 
 /** 服务工时对 Hub User 只读：充值、调整和扣除只能由交付团队在后台完成。 */

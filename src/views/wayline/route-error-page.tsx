@@ -6,7 +6,6 @@ export default function RouteErrorPage() {
   return (
     <main className="wl-centered-page wl-route-error" role="alert">
       <div className="wl-route-error__mark" aria-hidden="true">!</div>
-      <div className="wl-eyebrow">{t('routeError.eyebrow')}</div>
       <h1>{t('routeError.title')}</h1>
       <p>{t('routeError.description')}</p>
       <div className="wl-route-error__actions">

@@ -143,7 +143,6 @@ export default function DeviceActivationPage() {
           {!authorization && !result && (
             <>
               <span className="wl-device-auth-icon"><Terminal aria-hidden="true" /></span>
-              <div className="wl-eyebrow">{t('deviceAuth.entry.eyebrow')}</div>
               <h1>{loading ? t('deviceAuth.entry.checking') : t('deviceAuth.entry.title')}</h1>
               <p className="wl-device-auth-lead">
                 {loading ? t('deviceAuth.entry.checkingDescription') : t('deviceAuth.entry.description')}
@@ -177,7 +176,7 @@ export default function DeviceActivationPage() {
                   <small id="device-code-help">{t('deviceAuth.entry.codeHint')}</small>
                   {error && <div id="device-code-error" className="wl-device-auth-error" role="alert"><AlertTriangle />{error}</div>}
                   <Button className="wl-primary-button" size="lg" type="submit" disabled={!isCompleteCode(code)}>
-                    {t('deviceAuth.entry.continue')} →
+                    {t('deviceAuth.entry.continue')}
                   </Button>
                 </form>
               )}
@@ -187,7 +186,6 @@ export default function DeviceActivationPage() {
           {authorization && (
             <>
               <span className="wl-device-auth-icon"><ShieldCheck aria-hidden="true" /></span>
-              <div className="wl-eyebrow">{t('deviceAuth.review.eyebrow')}</div>
               <h1>{t('deviceAuth.review.title')}</h1>
               <p className="wl-device-auth-lead">{t('deviceAuth.review.description')}</p>
 
@@ -245,7 +243,7 @@ export default function DeviceActivationPage() {
               <span className="wl-device-auth-icon">
                 {result === 'approved' ? <CircleCheck aria-hidden="true" /> : <CircleX aria-hidden="true" />}
               </span>
-              <div className="wl-eyebrow">{t(`deviceAuth.result.${result}.eyebrow`)}</div>
+
               <h1>{t(`deviceAuth.result.${result}.title`)}</h1>
               <p className="wl-device-auth-lead">{t(`deviceAuth.result.${result}.description`)}</p>
               <div className="wl-device-auth-terminal"><span>$</span> {t(`deviceAuth.result.${result}.terminal`)}</div>

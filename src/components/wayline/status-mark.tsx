@@ -8,7 +8,7 @@ export function StatusMark({ status }: { status: Status }) {
   const { t } = useTranslation();
   return (
     <span className={cn('wl-status', `wl-status--${status}`)}>
-      <span aria-hidden="true">{status === 'completed' || status === 'applied' ? '✓' : status === 'changes_requested' ? '!' : '·'}</span>
+      {(status === 'completed' || status === 'applied' || status === 'changes_requested') && <span aria-hidden="true">{status === 'changes_requested' ? '!' : '✓'}</span>}
       {t(`status.${status}`)}
     </span>
   );

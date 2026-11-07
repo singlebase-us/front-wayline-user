@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from 'react';
-import { GitBranch } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -9,8 +8,11 @@ import { Field } from '@/components/wayline/field';
 import { useWorkbench } from '@/context/workbench-context';
 import { startGitHubOAuth } from '@/lib/oauth';
 import { requestGoogleCredential } from '@/lib/google-oauth';
+import { GitHubMark } from '@/components/wayline/github-mark';
 import { userFacingError } from '@/lib/api/user-facing-error';
 import { forgotPasswordPath, returnToFromSearch, signUpPath } from '@/lib/auth-return';
+
+const previewEnabled = import.meta.env.DEV && import.meta.env.VITE_UI_PREVIEW === 'true';
 
 export default function SignInPage() {
   const { t } = useTranslation();
@@ -53,10 +55,9 @@ export default function SignInPage() {
 
   return (
     <div className="wl-auth-card">
-      <div className="wl-eyebrow">{t('signIn.eyebrow')}</div>
       <h2>{t('signIn.title')}</h2>
-      <p>{t('signIn.description')}</p>
-      <form onSubmit={submit} className="wl-form-stack">
+      <p>{t(previewEnabled ? 'preview.signIn' : 'signIn.description')}</p>
+      <form onSubmit={submit} className="wl-form-stack" noValidate={previewEnabled}>
         <Field label={t('signIn.email')}><Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="email" /></Field>
         <div className="wl-field">
           <span>{t('signIn.password')}</span>
@@ -67,8 +68,8 @@ export default function SignInPage() {
       </form>
       <div className="wl-auth-divider"><span>{t('signIn.divider')}</span></div>
       <div className="wl-social-grid">
-        <Button variant="outline" size="lg" disabled={submitting} onClick={googleLogin}><span className="wl-google-g">G</span>Google</Button>
-        <Button variant="outline" size="lg" disabled={submitting} onClick={githubLogin}><GitBranch />GitHub</Button>
+        <Button variant="outline" size="lg" disabled={submitting || previewEnabled} onClick={googleLogin}><span className="wl-google-g">G</span>Google</Button>
+        <Button variant="outline" size="lg" disabled={submitting || previewEnabled} onClick={githubLogin}><GitHubMark />GitHub</Button>
       </div>
       <p className="wl-auth-switch">{t('signIn.firstTime')} <Link to={signUpPath(returnTo)}>{t('signIn.createAccount')}</Link></p>
     </div>

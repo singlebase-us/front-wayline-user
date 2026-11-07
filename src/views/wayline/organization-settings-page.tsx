@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Building2, Mail, Plus, ShieldCheck, Users } from 'lucide-react';
+import { useSearchParams } from 'react-router';
+import { Mail, Plus, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -23,6 +24,10 @@ import { PageHeading } from '@/components/wayline/page-heading';
 import { useWorkbench } from '@/context/workbench-context';
 import { formatDateTime, type OrganizationInvitation } from '@/domain/workbench';
 import { userFacingError } from '@/lib/api/user-facing-error';
+import { cn } from '@/lib/utils';
+
+const settingsTabs = ['billing', 'members', 'info'] as const;
+type SettingsTab = (typeof settingsTabs)[number];
 
 export default function OrganizationSettingsPage() {
   const { t, i18n } = useTranslation();
@@ -43,6 +48,11 @@ export default function OrganizationSettingsPage() {
   const [resendTarget, setResendTarget] = useState<OrganizationInvitation | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<OrganizationInvitation | null>(null);
   const organizationId = currentOrganization?.id ?? '';
+  // Billing opens first; `?tab=members|info` links to the other sections directly.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const tab: SettingsTab = settingsTabs.find((item) => item === requestedTab) ?? 'billing';
+  const selectTab = (next: SettingsTab) => setSearchParams(next === 'billing' ? {} : { tab: next }, { replace: true });
   useEffect(() => setName(currentOrganization?.name ?? ''), [currentOrganization?.name]);
   useEffect(() => {
     if (!organizationId) return;
@@ -74,15 +84,22 @@ export default function OrganizationSettingsPage() {
 
   return (
     <div className="wl-page wl-settings-page">
-      <PageHeading eyebrow={t('organization.eyebrow')} title={t('organization.title')} description={t('organization.description')} action={<Button className="wl-primary-button" onClick={() => setCreateOpen(true)}><Plus />{t('organization.new')}</Button>} />
+      <PageHeading title={t('organization.title')} description={t('organization.description')} action={<Button className="wl-primary-button" onClick={() => setCreateOpen(true)}><Plus />{t('organization.new')}</Button>} />
+      <div className="wl-tabbar" role="tablist" aria-label={t('organization.title')}>
+        {settingsTabs.map((key) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key} className={cn(tab === key && 'is-active')} onClick={() => selectTab(key)}>{t(`organization.tabs.${key}`)}</button>
+        ))}
+      </div>
+      {tab === 'info' && (
       <form className="wl-settings-grid" onSubmit={save}>
-        <section className="wl-settings-card"><div className="wl-settings-card__heading"><div><h2>{t('organization.basics')}</h2><p>{t('organization.basicsDescription')}</p></div><Building2 /></div><div className="wl-form-grid"><Field label={t('organization.name')}><Input value={name} onChange={(event) => setName(event.target.value)} maxLength={255} required /></Field><Field label={t('organization.role')}><Input value={currentOrganization?.currentUserRole === 'owner' ? t('organization.ownerRole') : t('organization.collaboratorRole')} disabled /></Field></div><Button className="wl-primary-button" type="submit">{t('organization.save')}</Button></section>
-        <section className="wl-settings-card"><div className="wl-settings-card__heading"><div><h2>{t('organization.statusAndAccess')}</h2><p>{t('organization.statusDescription')}</p></div><ShieldCheck /></div><dl className="wl-org-facts"><div><dt>{t('organization.status')}</dt><dd><span className="wl-status"><span>·</span>{currentOrganization ? t(`organization.${currentOrganization.status}`) : '—'}</span></dd></div><div><dt>{t('organization.yourAccess')}</dt><dd>{t(currentOrganization?.currentUserRole === 'owner' ? 'organization.ownerAccess' : 'organization.collaboratorAccess')}</dd></div></dl><div className="wl-integrity-note"><span>{t('organization.guardrailLabel')}</span> {t('organization.guardrail')}</div></section>
+        <section className="wl-settings-card"><div className="wl-settings-card__heading"><div><h2>{t('organization.basics')}</h2><p>{t('organization.basicsDescription')}</p></div></div><div className="wl-form-grid"><Field label={t('organization.name')}><Input value={name} onChange={(event) => setName(event.target.value)} maxLength={255} required /></Field><Field label={t('organization.role')}><Input value={currentOrganization?.currentUserRole === 'owner' ? t('organization.ownerRole') : t('organization.collaboratorRole')} disabled /></Field></div><div className="wl-settings-card__footer"><Button className="wl-primary-button" type="submit">{t('organization.save')}</Button></div></section>
+        <section className="wl-settings-card"><div className="wl-settings-card__heading"><div><h2>{t('organization.statusAndAccess')}</h2><p>{t('organization.statusDescription')}</p></div></div><dl className="wl-org-facts"><div><dt>{t('organization.status')}</dt><dd><span className="wl-status">{currentOrganization ? t(`organization.${currentOrganization.status}`) : '—'}</span></dd></div><div><dt>{t('organization.yourAccess')}</dt><dd>{t(currentOrganization?.currentUserRole === 'owner' ? 'organization.ownerAccess' : 'organization.collaboratorAccess')}</dd></div></dl></section>
       </form>
-      <OrganizationServiceTime organizationId={currentOrganization?.id ?? null} />
+      )}
+      {tab === 'members' && (
       <div className="wl-settings-grid">
         <section className="wl-settings-card">
-          <div className="wl-settings-card__heading"><div><h2>{t('organization.members')}</h2><p>{t('organization.membersDescription')}</p></div><Users /></div>
+          <div className="wl-settings-card__heading"><div><h2>{t('organization.members')}</h2><p>{t('organization.membersDescription')}</p></div></div>
           {membersLoaded ? (
             members.length ? (
               <ul className="wl-member-list">
@@ -137,6 +154,8 @@ export default function OrganizationSettingsPage() {
           ) : <p className="wl-quiet-note">{t('organization.loading')}</p>}
         </section>
       </div>
+      )}
+      {tab === 'billing' && <OrganizationServiceTime organizationId={currentOrganization?.id ?? null} />}
       <CreateOrganizationDialog open={createOpen} onOpenChange={setCreateOpen} />
       <InviteMemberDialog open={inviteOpen} onOpenChange={setInviteOpen} />
       <InviteMemberDialog

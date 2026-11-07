@@ -82,7 +82,6 @@ export function InviteMemberDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="wl-dialog-wide">
         <DialogHeader>
-          <div className="wl-eyebrow">{t('organization.inviteEyebrow')}</div>
           <DialogTitle>{t(invitationId ? 'organization.resendTitle' : 'organization.inviteTitle')}</DialogTitle>
           <DialogDescription>
             {t(invitationId ? 'organization.resendDescription' : 'organization.inviteDescription')}

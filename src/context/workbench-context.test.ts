@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { TaskComment } from '@/domain/workbench';
-import { buildInviteUrl, filterRequests, mergeNodeComments, moveRequestToGroup, nodeCommentCacheKey, reorderTaskGroups, retainNodeCommentCacheKeys, rollbackRequestGroupMove, runKeyedSingleFlight, runSingleFlight, shouldResetRequestDetails } from './workbench-helpers';
+import { applyTaskGroupOrder, buildInviteUrl, filterRequests, mergeNodeComments, moveRequestToGroup, nodeCommentCacheKey, reorderTaskGroups, retainNodeCommentCacheKeys, rollbackRequestGroupMove, runKeyedSingleFlight, runSingleFlight, shouldResetRequestDetails } from './workbench-helpers';
 import { mockGroups, mockRequests } from '@/mock/workbench-data';
 
 describe('buildInviteUrl', () => {
@@ -190,5 +190,21 @@ describe('node comment lazy loading', () => {
 
     const result = mergeNodeComments(existing, 'request-1', 'n_backend', [comment('c9', 'request-1', 'n_backend')]);
     expect(result.map((item) => item.id)).toEqual(['c2', 'c3', 'c9']);
+  });
+});
+
+describe('applyTaskGroupOrder', () => {
+  const group = (id: string, organizationId = 'org-a') => ({ ...mockGroups[0], id, organizationId });
+
+  it('sorts an organization by the saved order and appends groups that are not in it', () => {
+    const groups = [group('a'), group('b'), group('other', 'org-b'), group('c'), group('new')];
+    const result = applyTaskGroupOrder(groups, 'org-a', ['c', 'a', 'b']);
+    expect(result.map((item) => item.id)).toEqual(['c', 'a', 'other', 'b', 'new']);
+  });
+
+  it('ignores saved ids that no longer exist and leaves groups untouched without an order', () => {
+    const groups = [group('a'), group('b')];
+    expect(applyTaskGroupOrder(groups, 'org-a', ['gone', 'b']).map((item) => item.id)).toEqual(['b', 'a']);
+    expect(applyTaskGroupOrder(groups, 'org-a', [])).toBe(groups);
   });
 });

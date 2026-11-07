@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { ArrowLeft, Check, GitCompareArrows, Minus, Plus, RotateCcw, ScanSearch } from 'lucide-react';
+import { ArrowLeft, Check, GitCompareArrows, Minus, Plus, RotateCcw } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
@@ -9,9 +9,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { Field } from '@/components/wayline/field';
 import { StatusMark } from '@/components/wayline/status-mark';
 import { TaskGraphViewerCanvas } from '@/components/wayline/task-graph-editor-canvas';
+import { TaskGraphTreeNav } from '@/components/wayline/task-graph-tree-nav';
 import { useWorkbench } from '@/context/workbench-context';
-import { buildTaskGraphApprovalPreview, taskGraphNodeDiffValue, type TaskGraphNodeDiffField, type TaskGraphNodeVisualChange } from '@/domain/task-graph-approval-preview';
-import { formatDateTime, type TaskGraphVersionNode } from '@/domain/workbench';
+import { buildTaskGraphApprovalPreview } from '@/domain/task-graph-approval-preview';
+import { formatDateTime } from '@/domain/workbench';
 import { userFacingError } from '@/lib/api/user-facing-error';
 
 export default function ReviewPage() {
@@ -65,18 +66,8 @@ export default function ReviewPage() {
     return () => { active = false; };
   }, [changeId, loadRequestDetails, loadReview, requestId, t]);
 
-  useEffect(() => {
-    if (!approvalPreview) {
-      setSelectedPreviewNodeRef(null);
-      return;
-    }
-    const changedNodeRefs = Object.keys(approvalPreview.changes.nodes);
-    setSelectedPreviewNodeRef(
-      changedNodeRefs.find((ref) => approvalPreview.changes.nodes[ref]?.kind === 'updated')
-      ?? changedNodeRefs[0]
-      ?? null,
-    );
-  }, [approvalPreview]);
+  // A new preview opens on the whole plan; the reader then zooms in from the task tree.
+  useEffect(() => { setSelectedPreviewNodeRef(null); }, [approvalPreview]);
 
   if (!request || !change) return loading
     ? <div className="wl-centered-page"><div className="wl-loader" /><p>{t('common.loading')}</p></div>
@@ -97,7 +88,7 @@ export default function ReviewPage() {
   return (
     <div className="wl-page wl-review-page">
       <Link to={`/requests/${request.id}`} className="wl-back-link"><ArrowLeft />{t('review.back')}</Link>
-      <header className="wl-review-header"><div><div className="wl-eyebrow">{t('review.reference', { id: change.id.slice(-8).toUpperCase() })}</div><h1>{t('review.title')}</h1><p>{t(`mock.requests.${request.id}.title`, { defaultValue: request.title })}</p></div><StatusMark status={change.status} /></header>
+      <header className="wl-review-header"><div><div className="wl-meta">{t('review.reference', { id: change.id.slice(-8).toUpperCase() })}</div><h1>{t('review.title')}</h1><p>{t(`mock.requests.${request.id}.title`, { defaultValue: request.title })}</p></div><StatusMark status={change.status} /></header>
       <section className="wl-version-compare"><div><small>{t('review.baseline')}</small><strong>{baseline ? t(`mock.versions.${baseline.id}.name`, { defaultValue: baseline.name }) : t('review.baseline')}</strong></div><GitCompareArrows /><div><small>{t('review.candidate')}</small><strong>{candidate ? t(`mock.versions.${candidate.id}.name`, { defaultValue: candidate.name }) : t('review.candidate')}</strong></div></section>
       <section className="wl-confirmation-grid">
         <div className={change.adminConfirmed ? 'is-confirmed' : ''}><span>{change.adminConfirmed ? <Check /> : <RotateCcw />}</span><div><small>WAYLINE</small><strong>{change.adminConfirmed ? t('review.confirmed') : t('review.internalPending')}</strong></div></div>
@@ -106,7 +97,7 @@ export default function ReviewPage() {
       {approvalPreview && (
         <section className="wl-approval-preview-section">
           <div className="wl-section-heading">
-            <div><div className="wl-eyebrow">{t('review.preview.eyebrow')}</div><h2>{t('review.preview.title')}</h2></div>
+            <div><h2>{t('review.preview.title')}</h2></div>
             <span>{t('review.preview.summary', { nodes: Object.keys(approvalPreview.changes.nodes).length, edges: Object.keys(approvalPreview.changes.edges).length })}</span>
           </div>
           <div className="wl-approval-preview__toolbar">
@@ -125,13 +116,15 @@ export default function ReviewPage() {
                 developers={developers}
                 selectedNodeId={selectedPreviewNodeRef}
                 onNodeClick={setSelectedPreviewNodeRef}
+                onPaneClick={() => setSelectedPreviewNodeRef(null)}
+                guided
               />
             </div>
-            <ApprovalNodeDiff change={selectedPreviewNodeRef ? approvalPreview.changes.nodes[selectedPreviewNodeRef] : undefined} />
+            <TaskGraphTreeNav payload={approvalPreview.payload} changes={approvalPreview.changes} selectedRef={selectedPreviewNodeRef} onSelect={setSelectedPreviewNodeRef} />
           </div>
         </section>
       )}
-      <section className="wl-diff-section"><div className="wl-section-heading"><div><div className="wl-eyebrow">{t('review.changesLabel')}</div><h2>{t('review.changesTitle')}</h2></div><span>+{reviewDiff.added.length} ~{reviewDiff.updated.length} -{reviewDiff.removed.length}</span></div>
+      <section className="wl-diff-section"><div className="wl-section-heading"><div><h2>{t('review.changesTitle')}</h2></div><span>+{reviewDiff.added.length} ~{reviewDiff.updated.length} -{reviewDiff.removed.length}</span></div>
         {reviewDiff.added.map((item) => <article key={item.ref} className="wl-diff-card wl-diff-card--added"><span><Plus /></span><div><small>{t('review.added', { ref: item.ref })}</small><h3>{t(`mock.diff.${item.ref}.title`, { defaultValue: item.title })}</h3><p>{t('review.estimateAdded', { estimate: item.estimate })}</p></div></article>)}
         {reviewDiff.updated.map((item) => <article key={item.ref} className="wl-diff-card wl-diff-card--updated"><span>~</span><div><small>{t('review.updated', { ref: item.ref })}</small><h3>{t('review.acceptanceChanged')}</h3><div className="wl-code-diff"><p><Minus />{t(`mock.diff.${item.ref}.before`, { defaultValue: item.before })}</p><p><Plus />{t(`mock.diff.${item.ref}.after`, { defaultValue: item.after })}</p></div></div></article>)}
         {reviewDiff.removed.map((item) => <article key={item.ref} className="wl-diff-card"><span><Minus /></span><div><small>{t('review.removed', { ref: item.ref })}</small><h3>{t(`mock.diff.${item.ref}.title`, { defaultValue: item.title })}</h3></div></article>)}
@@ -142,51 +135,4 @@ export default function ReviewPage() {
       <p className="wl-review-timestamp">{t('review.timestamps', { created: formatDateTime(change.createdAt, i18n.resolvedLanguage), updated: formatDateTime(change.updatedAt, i18n.resolvedLanguage) })}</p>
     </div>
   );
-}
-
-function ApprovalNodeDiff({ change }: { change?: TaskGraphNodeVisualChange }) {
-  const { t } = useTranslation();
-  if (!change) {
-    return (
-      <aside className="wl-approval-preview__inspector">
-        <div className="wl-approval-preview__empty"><ScanSearch /><strong>{t('review.preview.selectNode')}</strong><p>{t('review.preview.selectNodeHint')}</p></div>
-      </aside>
-    );
-  }
-  return (
-    <aside className="wl-approval-preview__inspector">
-      <div className="wl-approval-preview__inspector-head">
-        <span>{t(`review.preview.nodeKinds.${change.kind}`)}</span>
-        <strong>{change.after?.ref ?? change.before?.ref}</strong>
-      </div>
-      <div className="wl-approval-preview__fields">
-        {change.changedFields.map((field) => (
-          <div key={field} className={`is-${change.kind}`}>
-            <span>{t(`review.preview.fields.${field}`)}</span>
-            {change.kind === 'updated' ? (
-              <div className="wl-approval-preview__value-change">
-                <del>{formatNodeDiffValue(change.before, field, t)}</del>
-                <strong>{formatNodeDiffValue(change.after, field, t)}</strong>
-              </div>
-            ) : (
-              <strong>{formatNodeDiffValue(change.after ?? change.before, field, t)}</strong>
-            )}
-          </div>
-        ))}
-      </div>
-    </aside>
-  );
-}
-
-function formatNodeDiffValue(
-  node: TaskGraphVersionNode | undefined,
-  field: TaskGraphNodeDiffField,
-  t: ReturnType<typeof useTranslation>['t'],
-): string {
-  if (!node) return '—';
-  const value = taskGraphNodeDiffValue(node, field);
-  if (field === 'estimated_minutes') return typeof value === 'number' ? t('review.preview.minutes', { count: value }) : t('review.preview.notSet');
-  if (field === 'estimate_source') return value === 'manual' ? t('review.preview.manual') : value === 'ai' ? 'AI' : t('review.preview.notSet');
-  if (field === 'type') return value === 'task' ? t('review.preview.task') : t('review.preview.summaryNode');
-  return typeof value === 'string' && value ? value : '—';
 }

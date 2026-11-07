@@ -39,10 +39,10 @@ describe('highlightOutgoingEdges', () => {
 
   it('highlights only the edges leaving the selected node and keeps diff colours', () => {
     const [outgoing, incoming, added] = highlightOutgoingEdges(edges, 'n_a');
-    expect(outgoing?.style).toMatchObject({ stroke: '#da5c2c', strokeWidth: 2.4 });
-    expect(outgoing?.markerEnd).toMatchObject({ color: '#da5c2c' });
+    expect(outgoing?.style).toMatchObject({ stroke: '#12658a', strokeWidth: 2.4 });
+    expect(outgoing?.markerEnd).toMatchObject({ color: '#12658a' });
     expect(outgoing?.zIndex).toBe(1);
     expect(incoming).toBe(edges[1]);
-    expect(added?.style).toMatchObject({ stroke: '#55b978', strokeWidth: 3.4 });
+    expect(added?.style).toMatchObject({ stroke: '#28704a', strokeWidth: 3.4 });
   });
 });

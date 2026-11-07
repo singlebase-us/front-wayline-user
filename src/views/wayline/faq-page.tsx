@@ -1,20 +1,10 @@
-import {
-  BadgeCheck,
-  CircleAlert,
-  FilePenLine,
-  History,
-  Send,
-  UsersRound,
-} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router';
 import { PageHeading } from '@/components/wayline/page-heading';
+import { SkillsGuide } from '@/components/wayline/skills-guide';
+import { cn } from '@/lib/utils';
 
-const flowSteps = [
-  { key: 'edit', icon: FilePenLine },
-  { key: 'submit', icon: Send },
-  { key: 'confirm', icon: UsersRound },
-  { key: 'publish', icon: BadgeCheck },
-] as const;
+const flowSteps = ['edit', 'submit', 'confirm', 'publish'] as const;
 
 const questions = [
   'version',
@@ -29,47 +19,67 @@ const questions = [
   'restore',
 ] as const;
 
-export default function FaqPage() {
+const tabs = [
+  { key: 'plans', labelKey: 'faq.title' },
+  { key: 'skills', labelKey: 'skillsGuide.title' },
+] as const;
+
+/** Help page: plan-confirmation FAQ and the Wayline Skills guide, one tab each (`?tab=skills`). */
+export default function HelpPage() {
+  const { t } = useTranslation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.get('tab') === 'skills' ? 'skills' : 'plans';
+
+  return (
+    <div className="wl-page wl-help-page">
+      <PageHeading title={t('help.title')} />
+      <div className="wl-tabbar" role="tablist" aria-label={t('help.title')}>
+        {tabs.map(({ key, labelKey }) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key} className={cn(tab === key && 'is-active')}
+            onClick={() => setSearchParams(key === 'plans' ? {} : { tab: key }, { replace: true })}>{t(labelKey)}</button>
+        ))}
+      </div>
+      {tab === 'skills' ? <SkillsGuide /> : <PlanConfirmationGuide />}
+    </div>
+  );
+}
+
+function PlanConfirmationGuide() {
   const { t } = useTranslation();
 
   return (
-    <div className="wl-page wl-faq-page">
-      <PageHeading eyebrow={t('faq.eyebrow')} title={t('faq.title')} description={t('faq.description')} />
+    <div className="wl-help-guide">
+      <p className="wl-skills-section__lead">{t('faq.description')}</p>
 
-      <section className="wl-faq-callout">
-        <span><CircleAlert aria-hidden="true" /></span>
-        <div><h2>{t('faq.calloutTitle')}</h2><p>{t('faq.calloutDescription')}</p></div>
-      </section>
+      <aside className="wl-note">
+        <strong>{t('faq.calloutTitle')}</strong>
+        <p>{t('faq.calloutDescription')}</p>
+      </aside>
 
       <section className="wl-faq-section" aria-labelledby="faq-flow-title">
-        <div className="wl-section-heading"><div><div className="wl-eyebrow">{t('faq.flowEyebrow')}</div><h2 id="faq-flow-title">{t('faq.flowTitle')}</h2></div></div>
-        <div className="wl-faq-flow">
-          {flowSteps.map(({ key, icon: Icon }, index) => (
-            <article key={key}>
-              <header><span>{String(index + 1).padStart(2, '0')}</span><Icon aria-hidden="true" /></header>
+        <h2 id="faq-flow-title">{t('faq.flowTitle')}</h2>
+        <ol className="wl-faq-flow">
+          {flowSteps.map((key) => (
+            <li key={key}>
               <h3>{t(`faq.flow.${key}.title`)}</h3>
               <p>{t(`faq.flow.${key}.description`)}</p>
-            </article>
+            </li>
           ))}
-        </div>
+        </ol>
       </section>
 
       <section className="wl-faq-section" aria-labelledby="faq-questions-title">
-        <div className="wl-section-heading"><div><div className="wl-eyebrow">{t('faq.questionsEyebrow')}</div><h2 id="faq-questions-title">{t('faq.questionsTitle')}</h2></div></div>
+        <h2 id="faq-questions-title">{t('faq.questionsTitle')}</h2>
         <div className="wl-faq-list">
           {questions.map((key, index) => (
             <details key={key} open={index === 0}>
-              <summary><span>{t(`faq.questions.${key}.question`)}</span><span aria-hidden="true">＋</span></summary>
+              <summary>{t(`faq.questions.${key}.question`)}</summary>
               <div><p>{t(`faq.questions.${key}.answer`)}</p></div>
             </details>
           ))}
         </div>
       </section>
 
-      <section className="wl-faq-principle">
-        <History aria-hidden="true" />
-        <div><small>{t('faq.principleLabel')}</small><strong>{t('faq.principleTitle')}</strong><p>{t('faq.principleDescription')}</p></div>
-      </section>
     </div>
   );
 }

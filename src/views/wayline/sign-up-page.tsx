@@ -39,7 +39,6 @@ export default function SignUpPage() {
 
   return (
     <div className="wl-auth-card">
-      <div className="wl-eyebrow">{t('signUp.eyebrow')}</div>
       <h2>{t('signUp.title')}</h2>
       <p>{t('signUp.description')}</p>
       <form onSubmit={submit} className="wl-form-stack">

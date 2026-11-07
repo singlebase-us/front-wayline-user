@@ -29,11 +29,15 @@ Task Group 当前 DTO 没有顺序字段，Controller 也没有 reorder endpoint
 持久化到后端。阶段 4 接入时不得伪装为已保存：在后端增加顺序字段与批量排序接口前，只能保留本地
 临时排序，或禁用该交互并给出说明。
 
-当前实现保留分组拖动并在完成后明确提示“仅在本地调整，后端尚未持久化”。创建、重命名、删除分组
+当前实现保留分组拖动，并按组织把顺序保存在当前浏览器的 localStorage（`wayline-task-group-order:{organizationId}`），
+刷新后仍然生效，完成后提示“分组顺序已保存在此浏览器”。换设备或清除浏览器数据会回到服务端顺序；跨设备同步仍需后端
+增加顺序字段与批量排序接口。创建、重命名、删除分组
 以及跨分组移动任务均使用真实 API。
 
-User Comment Controller 仍提供创建评论端点，但产品定义把节点评论视为执行态。本前端没有封装或展示
-评论写入口，只读取评论。建议后端后续同步收窄权限，避免直接请求绕过 UI。
+2026-11-08 产品决定开放客户回复：需求详情新增「沟通记录」标签，按任务展示完整评论并可回复，调用
+`POST /hub/api/v1/delivery-requests/{id}/task-graph/nodes/{nodeRef}/comments`（body `{ content }`）。发送后重新拉取该任务的
+评论，不依赖创建接口的响应结构；客户回复可能没有 `developer_profile`，映射时作者回退为“你方团队”。执行态仍只读。
+若后端已按阶段 2 设计下线该 User POST，界面会显示后端错误，需要后端恢复或提供新的回复接口。
 
 User Change command 不支持 Admin 端的 `replace_candidate`。用户重复提交候选版本时，前端先按当前
 `lock_version` 撤回活动 Change，再创建新 Change；这两个请求不是原子操作。后端若增加 User 可用的

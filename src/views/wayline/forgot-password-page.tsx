@@ -38,10 +38,9 @@ export default function ForgotPasswordPage() {
   if (sentTo) {
     return (
       <div className="wl-auth-card">
-        <div className="wl-eyebrow">{t('forgotPassword.eyebrow')}</div>
         <h2>{t('forgotPassword.sentTitle')}</h2>
         <p>{t('forgotPassword.sentDescription', { email: sentTo })}</p>
-        <p className="wl-demo-note">{t('forgotPassword.sentNote')}</p>
+        <p className="wl-note-text">{t('forgotPassword.sentNote')}</p>
         <div className="wl-form-stack">
           <Button variant="outline" size="lg" disabled={submitting} onClick={() => void send()}>
             {submitting ? t('forgotPassword.submitting') : t('forgotPassword.resend')}
@@ -54,7 +53,6 @@ export default function ForgotPasswordPage() {
 
   return (
     <div className="wl-auth-card">
-      <div className="wl-eyebrow">{t('forgotPassword.eyebrow')}</div>
       <h2>{t('forgotPassword.title')}</h2>
       <p>{t('forgotPassword.description')}</p>
       <form onSubmit={submit} className="wl-form-stack">

@@ -49,7 +49,6 @@ export default function ResetPasswordPage() {
   if (stage === 'done') {
     return (
       <div className="wl-auth-card">
-        <div className="wl-eyebrow">{t('resetPassword.eyebrow')}</div>
         <h2>{t('resetPassword.doneTitle')}</h2>
         <p>{t('resetPassword.doneDescription')}</p>
         <div className="wl-form-stack">
@@ -64,7 +63,6 @@ export default function ResetPasswordPage() {
   if (stage === 'broken') {
     return (
       <div className="wl-auth-card">
-        <div className="wl-eyebrow">{t('resetPassword.eyebrow')}</div>
         <h2>{t('resetPassword.brokenTitle')}</h2>
         <p>{t('resetPassword.brokenDescription')}</p>
         <p className="wl-auth-switch"><Link to="/forgot-password">{t('resetPassword.requestAgain')}</Link></p>
@@ -74,7 +72,6 @@ export default function ResetPasswordPage() {
 
   return (
     <div className="wl-auth-card">
-      <div className="wl-eyebrow">{t('resetPassword.eyebrow')}</div>
       <h2>{t('resetPassword.title')}</h2>
       <p>{t('resetPassword.description')}</p>
       <form onSubmit={submit} className="wl-form-stack">
@@ -88,7 +85,7 @@ export default function ResetPasswordPage() {
           {submitting ? t('resetPassword.submitting') : t('resetPassword.submit')}
         </Button>
       </form>
-      {notice && <p className="wl-demo-note">{notice}</p>}
+      {notice && <p className="wl-note-text">{notice}</p>}
     </div>
   );
 }

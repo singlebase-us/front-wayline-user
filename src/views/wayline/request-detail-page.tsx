@@ -12,12 +12,13 @@ import { Field } from '@/components/wayline/field';
 import { RequestServiceTime } from '@/components/wayline/request-service-time';
 import { StatusMark } from '@/components/wayline/status-mark';
 import { TaskGraphViewerCanvas } from '@/components/wayline/task-graph-editor-canvas';
+import { TaskGraphTreeNav } from '@/components/wayline/task-graph-tree-nav';
 import { useWorkbench } from '@/context/workbench-context';
-import { formatDateTime, formatDuration, type TaskGraphVersionPayload, type TaskGraphVersionTaskNode } from '@/domain/workbench';
+import { formatDateTime, type TaskGraphVersionPayload, type TaskGraphVersionTaskNode } from '@/domain/workbench';
 import { cn } from '@/lib/utils';
 import { userFacingError } from '@/lib/api/user-facing-error';
 
-type Tab = 'graph' | 'activity' | 'versions' | 'service';
+type Tab = 'graph' | 'communication' | 'activity' | 'versions' | 'service';
 type GraphView = 'published' | 'snapshot';
 
 interface InspectableNode {
@@ -36,9 +37,15 @@ export default function RequestDetailPage() {
   const request = requests.find((item) => item.id === requestId);
   const graph = graphs.find((item) => item.requestId === requestId);
   // 组织服务工时流水会带 ?tab=service 链接到这里，直接打开对应标签。
-  const [tab, setTab] = useState<Tab>(() => searchParams.get('tab') === 'service' ? 'service' : 'graph');
+  const [tab, setTab] = useState<Tab>(() => {
+    const requested = searchParams.get('tab');
+    return requested === 'service' || requested === 'communication' ? requested : 'graph';
+  });
+  // Task whose thread the communication tab shows; follows the graph focus when opened from there.
+  const [threadRef, setThreadRef] = useState('');
   const view: GraphView = searchParams.get('snapshot') === 'true' ? 'snapshot' : 'published';
-  const [selectedRef, setSelectedRef] = useState(graph?.nodes[0]?.ref ?? '');
+  // Empty = whole plan; the graph opens zoomed out and the reader picks a task.
+  const [selectedRef, setSelectedRef] = useState('');
   const [commentsStatus, setCommentsStatus] = useState<'loading' | 'ready' | 'error'>('ready');
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -126,9 +133,10 @@ export default function RequestDetailPage() {
         estimateSource: node.attributes.estimate_source,
       }));
   }, [displayPayload, t]);
+  // Switching between the published plan and the snapshot may drop the focused task.
   useEffect(() => {
-    if (!selectedRef && visibleNodes[0]) setSelectedRef(visibleNodes[0].ref);
-  }, [selectedRef, visibleNodes]);
+    if (selectedRef && !displayPayload?.graph.nodes.some((node) => node.ref === selectedRef)) setSelectedRef('');
+  }, [displayPayload, selectedRef]);
   const selectedNode = visibleNodes.find((item) => item.ref === selectedRef);
   // 执行态与沟通记录按节点 ref 存储、与版本无关，正式图和快照展示同一份。
   const selectedExecution = executions.find((item) => item.nodeRef === selectedRef);
@@ -212,20 +220,22 @@ export default function RequestDetailPage() {
       </div>
       <div className="wl-tabbar" role="tablist">
         <button className={cn(tab === 'graph' && 'is-active')} onClick={() => setTab('graph')}>{t('requestDetail.graph')}</button>
+        <button className={cn(tab === 'communication' && 'is-active')} onClick={() => setTab('communication')}>{t('requestDetail.comments')}</button>
         <button className={cn(tab === 'activity' && 'is-active')} onClick={() => setTab('activity')}>{t('requestDetail.activity')}</button>
         <button className={cn(tab === 'versions' && 'is-active')} onClick={() => setTab('versions')}>{t('requestDetail.versions')}</button>
         <button className={cn(tab === 'service' && 'is-active')} onClick={() => setTab('service')}>{t('serviceTime.tab')}</button>
       </div>
+      <div className="wl-tab-panel">
       {tab === 'graph' && (
-        <div className="wl-graph-layout">
+        <div className={cn('wl-graph-layout', !hasGraph && 'is-empty')}>
           <section className="wl-graph-canvas">
-            <div className="wl-graph-toolbar"><span>{t(view === 'snapshot' ? 'requestDetail.snapshotPlanLabel' : 'requestDetail.publishedPlanLabel')}</span><ToggleGroup spacing={0} value={[view]} onValueChange={(value) => { const next = value[value.length - 1]; if (next === 'published' || next === 'snapshot') switchView(next); }}><ToggleGroupItem value="published" size="sm" variant="outline" className="text-xs">{t('requestDetail.published')}</ToggleGroupItem><ToggleGroupItem value="snapshot" size="sm" variant="outline" className="text-xs">{t('requestDetail.snapshot')}</ToggleGroupItem></ToggleGroup><span>{hasGraph ? t('requestDetail.graphCounts', { tasks: displayPayload!.graph.nodes.filter((node) => node.type === 'task').length, edges: displayPayload!.graph.edges.length }) : ''}</span><Link className="wl-graph-edit-link" to={`/requests/${request.id}/graph`}><PencilRuler />{t('requestDetail.openEditor')}</Link></div>
+            <div className="wl-graph-toolbar"><span>{t(view === 'snapshot' ? 'requestDetail.snapshotPlanLabel' : 'requestDetail.publishedPlanLabel')}</span><ToggleGroup spacing={0} value={[view]} onValueChange={(value) => { const next = value[value.length - 1]; if (next === 'published' || next === 'snapshot') switchView(next); }}><ToggleGroupItem value="published" size="sm" variant="outline" className="text-xs">{t('requestDetail.published')}</ToggleGroupItem><ToggleGroupItem value="snapshot" size="sm" variant="outline" className="text-xs">{t('requestDetail.snapshot')}</ToggleGroupItem></ToggleGroup><span>{hasGraph ? t('requestDetail.graphCounts', { tasks: displayPayload!.graph.nodes.filter((node) => node.type === 'task').length, edges: displayPayload!.graph.edges.length }) : ''}</span>{hasGraph ? <Link className="wl-graph-edit-link" to={`/requests/${request.id}/graph`}><PencilRuler />{t('requestDetail.openEditor')}</Link> : <span />}</div>
             {!hasGraph ? (loading || snapshotStatus === 'loading' ? (
-              <div className="wl-empty wl-empty--panel wl-graph-empty--canvas"><div className="wl-loader" /><p>{t('requestDetail.graphLoading')}</p></div>
+              <div className="wl-graph-empty"><div className="wl-loader" /><p>{t('requestDetail.graphLoading')}</p></div>
             ) : loadFailed || snapshotStatus === 'error' ? (
-              <div className="wl-empty wl-empty--panel wl-graph-empty--canvas"><span>{t('requestDetail.emptyGraphLabel')}</span><h3>{t('common.requestFailed')}</h3></div>
+              <div className="wl-graph-empty"><h3>{t('common.requestFailed')}</h3></div>
             ) : (
-              <div className="wl-empty wl-empty--panel wl-graph-empty--canvas"><span>{t('requestDetail.emptyGraphLabel')}</span><h3>{t('requestDetail.emptyGraphTitle')}</h3><p>{t('requestDetail.emptyGraphDescription')}</p><Link className="wl-primary-link wl-empty__action" to={`/requests/${request.id}/graph`}><PencilRuler />{t('requestDetail.openEditor')}</Link></div>
+              <div className="wl-graph-empty"><h3>{t('requestDetail.emptyGraphTitle')}</h3><p>{t('requestDetail.emptyGraphDescription')}</p><Link className="wl-primary-link wl-empty__action" to={`/requests/${request.id}/graph`}><PencilRuler />{t('requestDetail.openEditor')}</Link></div>
             )) : (
               <>
                 <div className="wl-published-graph-canvas">
@@ -234,37 +244,125 @@ export default function RequestDetailPage() {
                     executions={executions}
                     developers={developers}
                     selectedNodeId={selectedRef || null}
-                    onNodeClick={(nodeId) => { if (visibleNodes.some((node) => node.ref === nodeId)) setSelectedRef(nodeId); }}
+                    onNodeClick={setSelectedRef}
+                    onPaneClick={() => setSelectedRef('')}
+                    guided
                   />
                 </div>
-                <div className="wl-graph-legend"><span>{t('requestDetail.graphHelp')}</span><span>{t('requestDetail.selectedHelp')}</span></div>
+                <div className="wl-graph-legend"><span>{t('requestDetail.graphHelp')}</span></div>
               </>
             )}
           </section>
-          {hasGraph && selectedNode && <NodeInspector node={selectedNode} execution={selectedExecution} developers={developers} comments={nodeComments} commentsStatus={commentsStatus} commentCount={graph?.nodes.find((item) => item.ref === selectedRef)?.commentCount ?? 0} />}
+          {hasGraph && (
+            <aside className="wl-graph-side">
+              <TaskGraphTreeNav payload={displayPayload!} selectedRef={selectedRef || null} onSelect={(ref) => setSelectedRef(ref ?? '')} />
+              {selectedNode && selectedExecution && <TaskUpdates comments={nodeComments} commentsStatus={commentsStatus} commentCount={graph?.nodes.find((item) => item.ref === selectedRef)?.commentCount ?? 0} onOpenThread={() => { setThreadRef(selectedRef); setTab('communication'); }} />}
+            </aside>
+          )}
         </div>
       )}
+      {tab === 'communication' && <CommunicationPanel requestId={request.id} graph={graph} selectedRef={threadRef} onSelect={setThreadRef} />}
       {tab === 'activity' && <ActivityTimeline graph={graph} executions={executions} />}
       {tab === 'service' && <RequestServiceTime requestId={request.id} taskTitle={serviceTaskTitle} />}
       {tab === 'versions' && <VersionHistory versions={requestVersions} publishedId={request.publishedVersionId} currentId={request.currentVersionId} onRestore={(versionId) => { void restoreGraphVersion(request.id, versionId).then(() => toast.success(t('requestDetail.restored'))).catch((error: unknown) => toast.error(userFacingError(error, t))); }} />}
-      <Dialog open={contentOpen} onOpenChange={(open) => { if (!contentSubmitting) setContentOpen(open); }}><DialogContent className="wl-dialog-wide"><DialogHeader><div className="wl-eyebrow">{t('requestDetail.editContentLabel')}</div><DialogTitle>{t('requestDetail.editContentTitle')}</DialogTitle><DialogDescription>{t('requestDetail.editContentDescription')}</DialogDescription></DialogHeader><form className="wl-form-stack" onSubmit={submitContent} aria-busy={contentSubmitting}><Field label={t('requestDetail.contentTitle')}><Input value={contentTitle} onChange={(event) => setContentTitle(event.target.value)} maxLength={255} required disabled={contentSubmitting} /></Field><Field label={t('requestDetail.contentDescription')}><Textarea rows={7} value={contentDescription} onChange={(event) => setContentDescription(event.target.value)} maxLength={20000} disabled={contentSubmitting} /></Field><DialogFooter><Button type="button" variant="outline" onClick={() => setContentOpen(false)} disabled={contentSubmitting}>{t('common.cancel')}</Button><Button type="submit" className="wl-primary-button" disabled={!contentTitle.trim() || contentSubmitting}><PencilLine />{t(contentSubmitting ? 'requestDetail.savingContent' : 'requestDetail.saveContent')}</Button></DialogFooter></form></DialogContent></Dialog>
+      </div>
+      <Dialog open={contentOpen} onOpenChange={(open) => { if (!contentSubmitting) setContentOpen(open); }}><DialogContent className="wl-dialog-wide"><DialogHeader><DialogTitle>{t('requestDetail.editContentTitle')}</DialogTitle><DialogDescription>{t('requestDetail.editContentDescription')}</DialogDescription></DialogHeader><form className="wl-form-stack" onSubmit={submitContent} aria-busy={contentSubmitting}><Field label={t('requestDetail.contentTitle')}><Input value={contentTitle} onChange={(event) => setContentTitle(event.target.value)} maxLength={255} required disabled={contentSubmitting} /></Field><Field label={t('requestDetail.contentDescription')}><Textarea rows={7} value={contentDescription} onChange={(event) => setContentDescription(event.target.value)} maxLength={20000} disabled={contentSubmitting} /></Field><DialogFooter><Button type="button" variant="outline" onClick={() => setContentOpen(false)} disabled={contentSubmitting}>{t('common.cancel')}</Button><Button type="submit" className="wl-primary-button" disabled={!contentTitle.trim() || contentSubmitting}><PencilLine />{t(contentSubmitting ? 'requestDetail.savingContent' : 'requestDetail.saveContent')}</Button></DialogFooter></form></DialogContent></Dialog>
     </div>
   );
 }
 
-function NodeInspector({ node, execution, developers, comments, commentsStatus, commentCount }: {
-  node: InspectableNode; execution?: ReturnType<typeof useWorkbench>['executions'][number]; developers: ReturnType<typeof useWorkbench>['developers']; comments: ReturnType<typeof useWorkbench>['comments']; commentsStatus: 'loading' | 'ready' | 'error'; commentCount: number;
+/** Delivery-team updates for the focused task: the one thing its card on the graph can't show. Read-only. */
+function TaskUpdates({ comments, commentsStatus, commentCount, onOpenThread }: {
+  comments: ReturnType<typeof useWorkbench>['comments']; commentsStatus: 'loading' | 'ready' | 'error'; commentCount: number; onOpenThread: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const assignees = developers.filter((item) => execution?.assigneeIds.includes(item.id));
   const shownCommentCount = commentsStatus === 'ready' ? comments.length : commentCount;
   return (
-    <aside className="wl-node-inspector">
-      <div className="wl-eyebrow">{t('requestDetail.nodeLabel')}</div><h2>{t(`mock.nodes.${node.ref}.title`, { defaultValue: node.title })}</h2><p>{t(`mock.nodes.${node.ref}.description`, { defaultValue: node.description })}</p>
-      <dl className="wl-node-facts"><div><dt>{t('requestDetail.status')}</dt><dd>{execution ? <StatusMark status={execution.status} /> : '—'}</dd></div><div><dt>{t('requestDetail.priority')}</dt><dd>{execution ? t(`priority.${execution.priority}`) : '—'}</dd></div><div><dt>{t('requestDetail.estimate')}</dt><dd>{formatDuration(node.estimatedMinutes, t('estimate.pending'))} · {node.estimateSource === 'ai' ? t('estimate.ai') : node.estimateSource === 'manual' ? t('estimate.manual') : '—'}</dd></div><div><dt>{t('requestDetail.plannedStart')}</dt><dd>{execution?.plannedStartAt ? formatDateTime(execution.plannedStartAt, i18n.resolvedLanguage) : t('requestDetail.unscheduled')}</dd></div></dl>
-      {execution && <div className="wl-assignees"><span>{t('requestDetail.assignees')}</span>{assignees.length ? assignees.map((person) => <div key={person.id}><i>{person.initials}</i><span><strong>{person.name}</strong><small>{person.role}</small></span></div>) : <p>{t('requestDetail.unassigned')}</p>}</div>}
-      {execution && <div className="wl-comments"><div className="wl-comments__heading"><span><MessageSquare />{t('requestDetail.comments')}</span><em>{shownCommentCount}</em></div><p className="wl-comments__readonly">{t('requestDetail.commentsReadonly')}</p>{comments.map((item) => <article key={item.id}><header><strong>{item.author || t('requestDetail.deliveryTeam')}</strong><time>{formatDateTime(item.createdAt, i18n.resolvedLanguage)}</time></header><p>{t(`mock.comments.${item.id}`, { defaultValue: item.content })}</p></article>)}{commentsStatus === 'loading' && <p className="wl-muted">{t('requestDetail.commentsLoading')}</p>}{commentsStatus === 'error' && <p className="wl-muted">{t('common.requestFailed')}</p>}{commentsStatus === 'ready' && comments.length === 0 && <p className="wl-muted">{t('requestDetail.noComments')}</p>}</div>}
-    </aside>
+    <section className="wl-comments wl-task-updates">
+      <div className="wl-comments__heading"><span><MessageSquare />{t('requestDetail.comments')}</span><em>{shownCommentCount}</em></div>
+      {comments.map((item) => <article key={item.id}><header><strong>{item.author || t('requestDetail.deliveryTeam')}</strong><time>{formatDateTime(item.createdAt, i18n.resolvedLanguage)}</time></header><p>{t(`mock.comments.${item.id}`, { defaultValue: item.content })}</p></article>)}
+      {commentsStatus === 'loading' && <p className="wl-muted">{t('requestDetail.commentsLoading')}</p>}
+      {commentsStatus === 'error' && <p className="wl-muted">{t('common.requestFailed')}</p>}
+      {commentsStatus === 'ready' && comments.length === 0 && <p className="wl-muted">{t('requestDetail.noComments')}</p>}
+      <button type="button" className="wl-text-link wl-task-updates__open" onClick={onOpenThread}>{t('requestDetail.openThread')}</button>
+    </section>
+  );
+}
+
+type RequestGraph = ReturnType<typeof useWorkbench>['graphs'][number];
+
+/** Full communication record per task, with a reply box. Execution state stays read-only; only replies are written. */
+function CommunicationPanel({ requestId, graph, selectedRef, onSelect }: { requestId: string; graph: RequestGraph | undefined; selectedRef: string; onSelect: (ref: string) => void }) {
+  const { t, i18n } = useTranslation();
+  const { comments, loadRequestComments, addNodeComment } = useWorkbench();
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [reply, setReply] = useState('');
+  const [sending, setSending] = useState(false);
+  const tasks = useMemo(() => graph?.nodes ?? [], [graph]);
+  const activeRef = tasks.some((node) => node.ref === selectedRef) ? selectedRef : tasks[0]?.ref ?? '';
+  const nodeRefs = useMemo(() => tasks.map((node) => node.ref), [tasks]);
+
+  useEffect(() => {
+    if (!nodeRefs.length) { setStatus('ready'); return; }
+    let active = true;
+    setStatus('loading');
+    void loadRequestComments(requestId, nodeRefs)
+      .then(() => { if (active) setStatus('ready'); })
+      .catch(() => { if (active) setStatus('error'); });
+    return () => { active = false; };
+  }, [loadRequestComments, nodeRefs, requestId]);
+
+  const threadOf = (ref: string) => comments
+    .filter((item) => item.requestId === requestId && item.nodeRef === ref)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const thread = threadOf(activeRef);
+  const activeTask = tasks.find((node) => node.ref === activeRef);
+
+  const send = (event: FormEvent) => {
+    event.preventDefault();
+    const content = reply.trim();
+    if (!content || !activeRef || sending) return;
+    setSending(true);
+    void addNodeComment(requestId, activeRef, content)
+      .then(() => { setReply(''); toast.success(t('requestDetail.replySent')); })
+      .catch((error: unknown) => toast.error(userFacingError(error, t)))
+      .finally(() => setSending(false));
+  };
+
+  if (!tasks.length) return <div className="wl-empty wl-empty--panel"><h3>{t('requestDetail.noComments')}</h3></div>;
+
+  return (
+    <div className="wl-communication">
+      <nav className="wl-communication__tasks" aria-label={t('requestDetail.threadTasks')}>
+        {tasks.map((node) => {
+          const count = status === 'ready' ? threadOf(node.ref).length : node.commentCount;
+          return (
+            <button key={node.ref} type="button" className={cn(node.ref === activeRef && 'is-selected')} aria-pressed={node.ref === activeRef} onClick={() => onSelect(node.ref)}>
+              <span>{t(`mock.nodes.${node.ref}.title`, { defaultValue: node.title })}</span>
+              <em>{count}</em>
+            </button>
+          );
+        })}
+      </nav>
+      <section className="wl-communication__thread" aria-label={activeTask ? t(`mock.nodes.${activeTask.ref}.title`, { defaultValue: activeTask.title }) : undefined}>
+        <h2>{activeTask ? t(`mock.nodes.${activeTask.ref}.title`, { defaultValue: activeTask.title }) : ''}</h2>
+        <div className="wl-communication__messages">
+          {status === 'loading' && <p className="wl-muted">{t('requestDetail.commentsLoading')}</p>}
+          {status === 'error' && <p className="wl-muted">{t('common.requestFailed')}</p>}
+          {status === 'ready' && thread.length === 0 && <p className="wl-muted">{t('requestDetail.noComments')}</p>}
+          {thread.map((item) => (
+            <article key={item.id} className={cn(!item.developerProfileId && 'is-customer')}>
+              <header><strong>{item.author || (item.developerProfileId ? t('requestDetail.deliveryTeam') : t('requestDetail.yourTeam'))}</strong><time>{formatDateTime(item.createdAt, i18n.resolvedLanguage)}</time></header>
+              <p>{t(`mock.comments.${item.id}`, { defaultValue: item.content })}</p>
+            </article>
+          ))}
+        </div>
+        <form className="wl-communication__reply" onSubmit={send}>
+          <Textarea rows={3} value={reply} onChange={(event) => setReply(event.target.value)} placeholder={t('requestDetail.commentPlaceholder')} maxLength={2000} aria-label={t('requestDetail.commentPlaceholder')} />
+          <Button className="wl-primary-button" type="submit" disabled={!reply.trim() || sending}>{sending ? t('requestDetail.sending') : t('requestDetail.send')}</Button>
+        </form>
+      </section>
+    </div>
   );
 }
 

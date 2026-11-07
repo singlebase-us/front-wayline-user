@@ -207,7 +207,7 @@ export interface TaskExecutionDocument {
 export interface TaskNodeComment {
   id: string;
   node_ref: string;
-  developer_profile_id: string;
+  developer_profile_id: string | null;
   content: string;
   created_at: string;
   updated_at: string;
@@ -220,7 +220,8 @@ export interface TaskCommentAuthor {
 }
 
 export interface TaskNodeCommentWithAuthor extends TaskNodeComment {
-  developer_profile: TaskCommentAuthor;
+  /** Null when the comment was written by a Hub User (customer reply). */
+  developer_profile: TaskCommentAuthor | null;
 }
 
 export interface TaskNodeCommentsBatch {

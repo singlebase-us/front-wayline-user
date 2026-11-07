@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 import { ApiError } from './errors';
 
 const codeKeys: Record<string, string> = {
+  'UI_PREVIEW': 'preview.readOnly',
   '410002': 'common.emailRegistered',
   '410003': 'common.signInFailed',
   '410004': 'common.accountDisabled',

@@ -167,8 +167,9 @@ export function mapTaskComments(
     id: comment.id,
     requestId,
     nodeRef: comment.node_ref,
-    developerProfileId: comment.developer_profile_id,
-    author: comment.developer_profile.name,
+    developerProfileId: comment.developer_profile_id ?? '',
+    // Customer replies may come back without a developer profile.
+    author: comment.developer_profile?.name ?? '',
     content: comment.content,
     createdAt: comment.created_at,
   }));

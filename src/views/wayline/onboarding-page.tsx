@@ -40,7 +40,6 @@ export default function OnboardingPage() {
       <Brand />
       <div className="wl-onboarding__card">
         <span className="wl-large-icon"><Building2 /></span>
-        <div className="wl-eyebrow">{t('onboarding.eyebrow')}</div>
         <h1>{t('onboarding.title')}</h1>
         <p>{t('onboarding.description')}</p>
         <form onSubmit={submit} className="wl-form-stack">

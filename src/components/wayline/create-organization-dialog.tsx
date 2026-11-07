@@ -53,7 +53,6 @@ export function CreateOrganizationDialog({ open, onOpenChange, onCreated }: Crea
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="wl-dialog-wide">
         <DialogHeader>
-          <div className="wl-eyebrow">{t('createOrganization.eyebrow')}</div>
           <DialogTitle>{t('createOrganization.title')}</DialogTitle>
           <DialogDescription>{t('createOrganization.description')}</DialogDescription>
         </DialogHeader>

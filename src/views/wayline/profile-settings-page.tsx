@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { Camera, PencilLine } from 'lucide-react';
+import { Camera } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -36,9 +36,9 @@ export default function ProfileSettingsPage() {
 
   return (
     <div className="wl-page wl-settings-page">
-      <PageHeading eyebrow={t('profile.eyebrow')} title={t('profile.title')} description={t('profile.description')} />
+      <PageHeading title={t('profile.title')} description={t('profile.description')} />
       <form onSubmit={save} className="wl-settings-grid">
-        <section className="wl-settings-card"><div className="wl-settings-card__heading"><div><h2>{t('profile.identity')}</h2><p>{t('profile.identityDescription')}</p></div><PencilLine /></div><div className="wl-profile-photo"><span className="wl-profile-photo__image">{avatar ? <img src={avatar} alt={t('profile.avatarAlt')} /> : displayName.slice(0, 2).toUpperCase()}</span><label className="wl-upload-button"><Camera />{t('profile.chooseAvatar')}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseAvatar} /></label><small>{t('profile.avatarHint')}</small></div><div className="wl-form-grid"><Field label={t('profile.displayName')} hint={t('profile.displayNameHint')}><Input value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={64} required autoComplete="name" /></Field><Field label={t('profile.email')}><Input value={user?.email ?? ''} disabled /></Field></div></section>
+        <section className="wl-settings-card"><div className="wl-settings-card__heading"><div><h2>{t('profile.identity')}</h2><p>{t('profile.identityDescription')}</p></div></div><div className="wl-profile-photo"><span className="wl-profile-photo__image">{avatar ? <img src={avatar} alt={t('profile.avatarAlt')} /> : displayName.slice(0, 2).toUpperCase()}</span><label className="wl-upload-button"><Camera />{t('profile.chooseAvatar')}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseAvatar} /></label><small>{t('profile.avatarHint')}</small></div><div className="wl-form-grid"><Field label={t('profile.displayName')} hint={t('profile.displayNameHint')}><Input value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={64} required autoComplete="name" /></Field><Field label={t('profile.email')}><Input value={user?.email ?? ''} disabled /></Field></div></section>
         <section className="wl-settings-card"><div className="wl-settings-card__heading"><div><h2>{t('profile.contact')}</h2><p>{t('profile.contactDescription')}</p></div></div><div className="wl-form-grid"><Field label={t('profile.phone')} hint={t('profile.phoneHint')}><Input value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+8613800138000" /></Field><Field label="Telegram"><Input value={telegram} onChange={(event) => setTelegram(event.target.value)} placeholder="@username" /></Field><Field label="WhatsApp"><Input value={whatsapp} onChange={(event) => setWhatsapp(event.target.value)} placeholder="+8613800138000" /></Field></div></section>
         <div className="wl-settings-actions"><span>{t('profile.mockSave')}</span><Button className="wl-primary-button" type="submit">{t('profile.submit')}</Button></div>
       </form>

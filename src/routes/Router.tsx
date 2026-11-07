@@ -24,7 +24,6 @@ const TaskGraphEditorPage = Loadable(lazy(() => import('@/views/wayline/task-gra
 const ReviewPage = Loadable(lazy(() => import('@/views/wayline/review-page')));
 const ProfileSettingsPage = Loadable(lazy(() => import('@/views/wayline/profile-settings-page')));
 const OrganizationSettingsPage = Loadable(lazy(() => import('@/views/wayline/organization-settings-page')));
-const SkillsPage = Loadable(lazy(() => import('@/views/wayline/skills-page')));
 const FaqPage = Loadable(lazy(() => import('@/views/wayline/faq-page')));
 const NotFoundPage = Loadable(lazy(() => import('@/views/wayline/not-found-page')));
 
@@ -108,7 +107,7 @@ const router = createBrowserRouter([
                   { path: '/requests/:requestId/reviews/:changeId', element: <ReviewPage /> },
                   { path: '/settings/profile', element: <ProfileSettingsPage /> },
                   { path: '/settings/organization', element: <OrganizationSettingsPage /> },
-                  { path: '/skills', element: <SkillsPage /> },
+                  { path: '/skills', element: <Navigate to="/faq?tab=skills" replace /> },
                   { path: '/faq', element: <FaqPage /> },
                 ],
               },

@@ -1,0 +1,32 @@
+/* Sign-in illustration (see auth-network-art.tsx): lanes of ⚠ → ? → ✓ in white on the blue auth panel. */
+.wl-network-art { display: block; width: 100%; max-width: 420px; height: auto; overflow: visible; }
+.wl-network-art__line { fill: none; stroke: white; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.wl-network-art__fill { fill: white; }
+
+/* The Wayline process: dashes appear in order, then keep flowing forward. */
+.wl-network-art__flow { fill: none; stroke: white; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 2 9; opacity: 0;
+  animation: wl-net-appear 450ms ease-out var(--delay) forwards, wl-net-flow 1.4s linear var(--delay) infinite; }
+
+.wl-network-art__node { opacity: 0; transform-box: fill-box; transform-origin: center; transform: scale(.7);
+  animation: wl-net-pop 500ms cubic-bezier(.22, 1, .36, 1) var(--delay) forwards; }
+
+/* The check is drawn in the panel colour on the filled circle, once. */
+.wl-network-art__check { fill: none; stroke: var(--primary); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 1; stroke-dashoffset: 1; animation: wl-net-draw 450ms cubic-bezier(.4, 0, .2, 1) var(--delay) forwards; }
+
+/* Stages a request has not reached yet: faint dotted outlines, no motion beyond fading in. */
+.wl-network-art__pending, .wl-network-art__pending-line { fill: none; stroke: white; stroke-width: 1.5; stroke-dasharray: 2 6; stroke-linecap: round; opacity: 0;
+  animation: wl-net-faint 450ms ease-out var(--delay) forwards; }
+
+@keyframes wl-net-faint { to { opacity: .3; } }
+@keyframes wl-net-appear { to { opacity: .85; } }
+@keyframes wl-net-flow { to { stroke-dashoffset: -11; } }
+@keyframes wl-net-pop { to { opacity: 1; transform: scale(1); } }
+@keyframes wl-net-draw { to { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .wl-network-art__flow { animation: none; opacity: .85; }
+  .wl-network-art__node { animation: none; opacity: 1; transform: none; }
+  .wl-network-art__check { animation: none; stroke-dashoffset: 0; }
+  .wl-network-art__pending, .wl-network-art__pending-line { animation: none; opacity: .3; }
+}

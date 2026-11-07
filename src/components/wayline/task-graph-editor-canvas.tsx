@@ -7,6 +7,8 @@ import {
   MarkerType,
   Position,
   ReactFlow,
+  useReactFlow,
+  useStore,
   type Edge,
   type Node,
   type NodeProps,
@@ -17,7 +19,7 @@ import {
   type XYPosition,
 } from '@xyflow/react';
 import { Flag, Timer, UserRoundX, UsersRound, Zap } from 'lucide-react';
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { objectContentUrl } from '@/lib/api/config';
 import { computeTaskGraphLayout, TaskGraphRoutedEdge, type RoutedEdgeData, type TaskEdgeRoute } from '@wayline/task-graph';
@@ -100,7 +102,7 @@ export function taskNodeStatusClass(status?: TaskExecution['status']): string {
 }
 
 export function flowEdge(edge: TaskGraphVersionPayload['graph']['edges'][number], visualChange?: TaskGraphEdgeVisualChange, route?: TaskEdgeRoute): TaskFlowEdge {
-  const color = visualChange ? diffColor(visualChange.kind) : '#7e7e7e';
+  const color = visualChange ? diffColor(visualChange.kind) : '#8796a0';
   return {
     id: edge.ref,
     source: edge.source,
@@ -123,7 +125,7 @@ export function highlightOutgoingEdges(edges: TaskFlowEdge[], nodeId: string | n
   return edges.map((edge) => {
     if (edge.source !== nodeId) return edge;
     const visualChange = edge.data?.visualChange;
-    const color = visualChange ? diffColor(visualChange.kind) : '#da5c2c';
+    const color = visualChange ? diffColor(visualChange.kind) : '#12658a';
     return {
       ...edge,
       zIndex: 1,
@@ -148,12 +150,14 @@ type TaskGraphFlowProps = Omit<
   developers: DeveloperProfile[];
   connectionSourceId?: string | null;
   connectableTargetIds?: ReadonlySet<string>;
+  /** Guided viewing: no free pan/zoom; the view follows `focusNodeId` (null = whole graph). */
+  guided?: { focusNodeId: string | null };
 };
 
 const noTargets: ReadonlySet<string> = new Set();
 
 /** 编辑器、正式图、快照与审批预览共用的画布外壳：节点、连线、背景、控件与缩放只在这里定义，保证各处外观一致。 */
-function TaskGraphFlow({ executions, developers, connectionSourceId = null, connectableTargetIds = noTargets, ...flowProps }: TaskGraphFlowProps) {
+function TaskGraphFlow({ executions, developers, connectionSourceId = null, connectableTargetIds = noTargets, guided, ...flowProps }: TaskGraphFlowProps) {
   const runtime: TaskGraphRuntime = {
     executions: new Map(executions.map((item) => [item.nodeRef, item])),
     developers: new Map(developers.map((item) => [item.id, item])),
@@ -167,18 +171,68 @@ function TaskGraphFlow({ executions, developers, connectionSourceId = null, conn
         className="wl-task-graph-flow"
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
-        fitView
+        fitView={!guided}
         fitViewOptions={{ padding: 0.2 }}
         minZoom={0.2}
         maxZoom={1.7}
         nodesConnectable={false}
         deleteKeyCode={null}
+        {...(guided && guidedInteraction)}
       >
-        <Background variant={BackgroundVariant.Lines} gap={28} size={1} color="#202020" />
-        <Controls showInteractive={false} />
+        <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="#c7d5dd" />
+        {guided ? <GuidedViewport focusNodeId={guided.focusNodeId} /> : <Controls showInteractive={false} />}
       </ReactFlow>
     </runtimeContext.Provider>
   );
+}
+
+/** The viewer cannot be panned or zoomed by hand; wheel and touch scroll the page instead. */
+const guidedInteraction = {
+  panOnDrag: false,
+  panOnScroll: false,
+  zoomOnScroll: false,
+  zoomOnPinch: false,
+  zoomOnDoubleClick: false,
+  preventScrolling: false,
+  autoPanOnNodeFocus: false,
+} as const;
+
+/**
+ * Moves the viewport to the focused node (readable zoom) or back to the whole graph.
+ * Uses setViewport/fitBounds directly: the queued `fitView` only runs once the node
+ * list changes, which never happens in this read-only viewer.
+ */
+function GuidedViewport({ focusNodeId }: { focusNodeId: string | null }) {
+  const { fitBounds, getNodes, getNodesBounds, setViewport } = useReactFlow();
+  // Laid-out nodes carry fixed sizes, so `useNodesInitialized` may never flip; wait for the nodes instead.
+  const nodeCount = useStore((state) => state.nodeLookup.size);
+  const width = useStore((state) => state.width);
+  const height = useStore((state) => state.height);
+  const lastFocus = useRef<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    if (!nodeCount || !width || !height) return;
+    const all = getNodesBounds(getNodes());
+    if (!all.width || !all.height) return;
+    // Animate only when the focus changes; a resize or first layout just snaps into place.
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const duration = lastFocus.current !== undefined && lastFocus.current !== focusNodeId && !reduced ? 450 : 0;
+    lastFocus.current = focusNodeId;
+    if (!focusNodeId) {
+      void fitBounds(all, { padding: 0.12, duration });
+      return;
+    }
+    const bounds = getNodesBounds([focusNodeId]);
+    // Enough room around the card to see its links, but never so small the text is unreadable.
+    const zoom = Math.min(1.4, Math.max(1, Math.min(width / (bounds.width * 1.8), height / (bounds.height * 1.8))));
+    void setViewport({
+      x: width / 2 - (bounds.x + bounds.width / 2) * zoom,
+      y: height / 2 - (bounds.y + bounds.height / 2) * zoom,
+      zoom,
+    }, { duration });
+  }, [fitBounds, focusNodeId, getNodes, getNodesBounds, height, nodeCount, setViewport, width]);
+
+  return null;
 }
 
 export function TaskGraphEditorCanvas({
@@ -236,6 +290,8 @@ export function TaskGraphViewerCanvas({
   developers,
   selectedNodeId,
   onNodeClick,
+  guided = false,
+  onPaneClick,
 }: {
   payload: TaskGraphVersionPayload;
   changes?: TaskGraphVisualChanges;
@@ -243,6 +299,9 @@ export function TaskGraphViewerCanvas({
   developers: DeveloperProfile[];
   selectedNodeId: string | null;
   onNodeClick: (nodeId: string) => void;
+  /** Lock the viewport and zoom to `selectedNodeId` (see `GuidedViewport`). */
+  guided?: boolean;
+  onPaneClick?: () => void;
 }) {
   const { t } = useTranslation();
   const [elements, setElements] = useState<{ nodes: TaskFlowNode[]; edges: TaskFlowEdge[] } | null>(null);
@@ -265,8 +324,10 @@ export function TaskGraphViewerCanvas({
       executions={executions}
       developers={developers}
       onNodeClick={(_, node) => onNodeClick(node.id)}
+      onPaneClick={onPaneClick}
       nodesDraggable={false}
       edgesFocusable={false}
+      guided={guided ? { focusNodeId: selectedNodeId } : undefined}
     />
   );
 }
@@ -326,8 +387,9 @@ function isChanged(change: TaskGraphNodeVisualChange | undefined, field: TaskGra
   return change?.kind === 'updated' && change.changedFields.includes(field);
 }
 
+// Keep in sync with --diff-added / --diff-removed / --primary in globals.css.
 function diffColor(kind: TaskGraphNodeVisualChange['kind']): string {
-  return { added: '#55b978', removed: '#d05b78', updated: '#da5c2c' }[kind];
+  return { added: '#28704a', removed: '#a12d34', updated: '#12658a' }[kind];
 }
 
 function AssigneeAvatars({ assignees, total }: { assignees: DeveloperProfile[]; total: number }) {

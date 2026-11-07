@@ -100,6 +100,42 @@ export function reorderTaskGroups(
   return groups.map((item) => item.organizationId === organizationId ? reordered[scopedIndex++] ?? item : item);
 }
 
+/**
+ * Task group order is kept per organization in this browser: the backend has no order
+ * field or reorder endpoint yet (docs/sdd/phase-4-backend-integration.md).
+ */
+const groupOrderKey = (organizationId: string) => `wayline-task-group-order:${organizationId}`;
+
+export function readTaskGroupOrder(organizationId: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(groupOrderKey(organizationId)) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveTaskGroupOrder(groups: TaskGroup[], organizationId: string): void {
+  try {
+    localStorage.setItem(groupOrderKey(organizationId), JSON.stringify(groups.filter((item) => item.organizationId === organizationId).map((item) => item.id)));
+  } catch {
+    // Storage may be unavailable (private mode); the order then lasts until refresh.
+  }
+}
+
+/** Sorts one organization's groups by a saved id order; groups not in it keep server order after the saved ones. */
+export function applyTaskGroupOrder(groups: TaskGroup[], organizationId: string, order: string[]): TaskGroup[] {
+  if (!order.length) return groups;
+  const rank = new Map(order.map((id, index) => [id, index]));
+  const scoped = groups.filter((item) => item.organizationId === organizationId);
+  const sorted = scoped
+    .map((item, index) => ({ item, key: rank.get(item.id) ?? order.length + index }))
+    .sort((a, b) => a.key - b.key)
+    .map(({ item }) => item);
+  let scopedIndex = 0;
+  return groups.map((item) => item.organizationId === organizationId ? sorted[scopedIndex++] ?? item : item);
+}
+
 export function moveRequestToGroup(
   requests: DeliveryRequest[],
   requestId: string,

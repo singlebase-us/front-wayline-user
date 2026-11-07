@@ -95,7 +95,6 @@ export default function InvitationAcceptPage() {
 
           {stage.type === 'checking' && (
             <>
-              <div className="wl-eyebrow">{t('invitation.eyebrow')}</div>
               <h1>{t('invitation.checking')}</h1>
               <p className="wl-device-auth-lead">{t('invitation.checkingDescription')}</p>
               <div className="wl-device-auth-loading" role="status" aria-label={t('invitation.checking')}><span /><span /><span /><span /><span /><span /><span /><span /></div>
@@ -104,7 +103,6 @@ export default function InvitationAcceptPage() {
 
           {stage.type === 'invalid' && (
             <>
-              <div className="wl-eyebrow">{t('invitation.eyebrow')}</div>
               <h1>{t('invitation.invalid')}</h1>
               <p className="wl-device-auth-lead">{previewState.status === 'invalid' && previewState.notice ? previewState.notice : t('invitation.invalidDescription')}</p>
               <Button variant="outline" size="lg" onClick={() => navigate('/', { replace: true })}>{t('invitation.goHome')}</Button>
@@ -113,7 +111,6 @@ export default function InvitationAcceptPage() {
 
           {stage.type === 'unusable' && (
             <>
-              <div className="wl-eyebrow">{t('invitation.eyebrow')}</div>
               <h1>{t(`invitation.${stage.reason}Title`)}</h1>
               <p className="wl-device-auth-lead">{t(`invitation.${stage.reason}Description`)}</p>
               <Button variant="outline" size="lg" onClick={() => navigate('/', { replace: true })}>{t('invitation.goHome')}</Button>
@@ -122,7 +119,6 @@ export default function InvitationAcceptPage() {
 
           {(stage.type === 'signIn' || stage.type === 'join') && preview && (
             <>
-              <div className="wl-eyebrow">{t('invitation.eyebrow')}</div>
               <h1>{t('invitation.title', { name: preview.organizationName })}</h1>
               <p className="wl-device-auth-lead">{t(stage.type === 'join' ? 'invitation.joinDescription' : 'invitation.signInDescription')}</p>
 

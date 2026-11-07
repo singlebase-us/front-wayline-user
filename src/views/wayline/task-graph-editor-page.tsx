@@ -329,7 +329,7 @@ export default function TaskGraphEditorPage() {
       <header className="wl-editor-header">
         <div>
           <Link to={`/requests/${request.id}`} className="wl-back-link"><ArrowLeft />{t('graphEditor.back')}</Link>
-          <div className="wl-eyebrow">{t('requestDetail.reference', { id: request.id.slice(-8).toUpperCase() })}</div>
+          <div className="wl-meta">{t('requestDetail.reference', { id: request.id.slice(-8).toUpperCase() })}</div>
           <h1>{t('graphEditor.title')}</h1>
           <p>{t('graphEditor.description')}</p>
         </div>
@@ -373,7 +373,6 @@ export default function TaskGraphEditorPage() {
         <aside className="wl-editor-inspector">
           {selectedNode ? (
             <>
-              <div className="wl-eyebrow">{t('graphEditor.nodeLabel')}</div>
               <h2>{selectedNode.data.entity.type === 'summary' ? t('graphEditor.summary') : t('graphEditor.task')}</h2>
               <label className="wl-field"><span>{t('graphEditor.fields.title')}</span><Input disabled={editorReadOnly} value={selectedNode.data.entity.attributes.title} maxLength={255} onChange={(event) => updateSelectedNode((node) => ({ ...node, attributes: { ...node.attributes, title: event.target.value } }) as TaskGraphVersionNode)} /></label>
               {selectedNode.data.entity.type === 'task' && <TaskFields node={selectedNode.data.entity} editable={!editorReadOnly} update={updateSelectedNode} />}
@@ -381,7 +380,7 @@ export default function TaskGraphEditorPage() {
               {selectedNode.data.entity.type !== 'summary' && <Button type="button" variant="outline" className="wl-editor-delete" disabled={editorReadOnly} onClick={deleteSelection}><Trash2 />{t('graphEditor.deleteNode')}</Button>}
             </>
           ) : selectedEdge ? (
-            <><div className="wl-eyebrow">{t('graphEditor.dependencyLabel')}</div><h2>{t('graphEditor.dependency')}</h2><p className="wl-muted">{selectedEdgeSource?.data.entity.attributes.title || t('graphEditor.task')} → {selectedEdgeTarget?.data.entity.attributes.title || t('graphEditor.task')}</p><Button type="button" variant="outline" className="wl-editor-delete" disabled={editorReadOnly} onClick={deleteSelection}><Trash2 />{t('graphEditor.deleteEdge')}</Button></>
+            <><h2>{t('graphEditor.dependency')}</h2><p className="wl-muted">{selectedEdgeSource?.data.entity.attributes.title || t('graphEditor.task')} → {selectedEdgeTarget?.data.entity.attributes.title || t('graphEditor.task')}</p><Button type="button" variant="outline" className="wl-editor-delete" disabled={editorReadOnly} onClick={deleteSelection}><Trash2 />{t('graphEditor.deleteEdge')}</Button></>
           ) : (
             <div className="wl-editor-empty-inspector"><GitBranch /><h2>{t('graphEditor.selectTitle')}</h2><p>{t('graphEditor.selectDescription')}</p></div>
           )}

@@ -55,7 +55,7 @@ import {
 } from '@/lib/api/mappers';
 import { ensureAuthenticated } from '@/lib/api/client';
 import { useAuthStore } from '@/stores/auth-store';
-import { buildInviteUrl, mergeNodeComments, moveRequestToGroup, nodeCommentCacheKey, reorderTaskGroups, retainNodeCommentCacheKeys, rollbackRequestGroupMove, runKeyedSingleFlight, runSingleFlight, shouldResetRequestDetails } from './workbench-helpers';
+import { applyTaskGroupOrder, buildInviteUrl, mergeNodeComments, readTaskGroupOrder, saveTaskGroupOrder, moveRequestToGroup, nodeCommentCacheKey, reorderTaskGroups, retainNodeCommentCacheKeys, rollbackRequestGroupMove, runKeyedSingleFlight, runSingleFlight, shouldResetRequestDetails } from './workbench-helpers';
 import { streamTaskGraphRuntime } from './request-detail-loader';
 
 interface SignUpInput {
@@ -70,7 +70,7 @@ export interface InvitationGrant {
   inviteUrl: string;
 }
 
-interface WorkbenchContextValue {
+export interface WorkbenchContextValue {
   ready: boolean;
   organizationsLoaded: boolean;
   user: HubUser | null;
@@ -112,6 +112,10 @@ interface WorkbenchContextValue {
   reorderGroups: (sourceId: string, targetId: string, position: 'before' | 'after') => void;
   loadRequestDetails: (requestId: string) => Promise<void>;
   loadNodeComments: (requestId: string, nodeRef: string) => Promise<void>;
+  /** Loads every listed task's thread in one request (communication tab). */
+  loadRequestComments: (requestId: string, nodeRefs: string[]) => Promise<void>;
+  /** Posts a customer reply to one task's thread, then reloads that thread. */
+  addNodeComment: (requestId: string, nodeRef: string, content: string) => Promise<void>;
   loadVersion: (requestId: string, versionId: string) => Promise<LoadedDeliveryVersion | null>;
   loadReview: (requestId: string, changeId: string) => Promise<void>;
   acquireGraphLease: (requestId: string) => Promise<DeliveryRequestEditLease>;
@@ -126,7 +130,7 @@ interface WorkbenchContextValue {
   updateProfile: (displayName: string, contactInfo: Record<string, string>, avatarFile?: File | null) => Promise<void>;
 }
 
-const WorkbenchContext = createContext<WorkbenchContextValue | null>(null);
+export const WorkbenchContext = createContext<WorkbenchContextValue | null>(null);
 const organizationStorageKey = 'wayline-user-current-organization';
 const emptyReviewDiff: ReviewDiff = {
   added: [],
@@ -279,7 +283,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       collectPages((query) => deliveryRequestsApi.list(organizationId, query)),
     ]);
     if (resourceOrganizationId.current !== organizationId) return;
-    setGroups(groupResult.map(mapTaskGroup));
+    setGroups(applyTaskGroupOrder(groupResult.map(mapTaskGroup), organizationId, readTaskGroupOrder(organizationId)));
     setRequests(requestResult.map(mapDeliveryRequestListItem));
   }, [resetRequestDetails]);
 
@@ -411,6 +415,26 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       ));
     });
   }, []);
+
+  const loadRequestComments = useCallback(async (requestId: string, nodeRefs: string[]): Promise<void> => {
+    const missing = nodeRefs.filter((ref) => !loadedNodeComments.current.has(nodeCommentCacheKey(requestId, ref)));
+    if (!missing.length) return;
+    const generation = detailsGeneration.current;
+    const batch = await taskCommentsApi.listByNodes(requestId, missing);
+    if (detailsGeneration.current !== generation) return;
+    setComments((items) => missing.reduce((next, ref) => {
+      loadedNodeComments.current.add(nodeCommentCacheKey(requestId, ref));
+      const group = batch.items.find((item) => item.node_ref === ref);
+      return mergeNodeComments(next, requestId, ref, mapTaskComments(group?.comments ?? [], requestId));
+    }, items));
+  }, []);
+
+  const addNodeComment = useCallback(async (requestId: string, nodeRef: string, content: string): Promise<void> => {
+    await taskCommentsApi.create(requestId, nodeRef, content);
+    // The create response shape is not relied on: reload the thread so author and order come from the server.
+    loadedNodeComments.current.delete(nodeCommentCacheKey(requestId, nodeRef));
+    await loadNodeComments(requestId, nodeRef);
+  }, [loadNodeComments]);
 
   const loadVersion = useCallback(async (requestId: string, versionId: string): Promise<LoadedDeliveryVersion | null> => {
     const listed = versions.find((item) => item.id === versionId);
@@ -650,10 +674,17 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     },
     reorderGroups(sourceId, targetId, position) {
       if (!currentOrganization || sourceId === targetId) return;
-      setGroups((items) => reorderTaskGroups(items, currentOrganization.id, sourceId, targetId, position));
+      const organizationId = currentOrganization.id;
+      setGroups((items) => {
+        const next = reorderTaskGroups(items, organizationId, sourceId, targetId, position);
+        saveTaskGroupOrder(next, organizationId);
+        return next;
+      });
     },
     loadRequestDetails,
     loadNodeComments,
+    loadRequestComments,
+    addNodeComment,
     loadVersion,
     loadReview,
     acquireGraphLease: deliveryWorkflowApi.acquireLease,
@@ -775,6 +806,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     loadOrganizations,
     loadRequestDetails,
     loadNodeComments,
+    loadRequestComments,
+    addNodeComment,
     loadVersion,
     loadReview,
     members,

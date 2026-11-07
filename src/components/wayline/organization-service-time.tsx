@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Clock3 } from 'lucide-react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
@@ -27,7 +26,7 @@ export function OrganizationServiceTime({ organizationId }: { organizationId: st
 
   return (
     <section className="wl-settings-card">
-      <div className="wl-settings-card__heading"><div><h2>{t('serviceTime.orgTitle')}</h2><p>{t('serviceTime.orgDescription')}</p></div><Clock3 /></div>
+      <div className="wl-settings-card__heading"><div><h2>{t('serviceTime.orgTitle')}</h2><p>{t('serviceTime.orgDescription')}</p></div></div>
       {account.status === 'ready' && account.data ? (
         <div className="wl-service-balance">
           <div>
@@ -42,7 +41,7 @@ export function OrganizationServiceTime({ organizationId }: { organizationId: st
       ) : (
         <p className="wl-quiet-note">{account.status === 'error' ? userFacingError(account.error, t) : t('common.loading')}</p>
       )}
-      <div className="wl-integrity-note"><span>{t('serviceTime.readonlyLabel')}</span> {t('serviceTime.readonlyOrg')}</div>
+      <p className="wl-note-text">{t('serviceTime.readonlyOrg')}</p>
 
       <div className="wl-service-ledger">
         <div className="wl-service-ledger__toolbar">

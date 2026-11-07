@@ -19,7 +19,7 @@ export function RequestServiceTime({ requestId, taskTitle }: { requestId: string
 
   return (
     <div className="wl-service-panel">
-      <div className="wl-integrity-note"><span>{t('serviceTime.readonlyLabel')}</span> {t('serviceTime.readonlyRequest')}</div>
+      <p className="wl-note-text">{t('serviceTime.readonlyRequest')}</p>
       {usage.status === 'ready' && usage.data ? (
         <UsageOverview usage={usage.data} taskTitle={taskTitle} selectedRef={nodeFilter} onSelect={(ref) => setNodeFilter((current) => current === ref ? null : ref)} />
       ) : usage.status === 'error' ? (
@@ -59,7 +59,7 @@ function UsageOverview({ usage, taskTitle, selectedRef, onSelect }: {
         <div><span>{t('serviceTime.pointsCharged')}</span><strong>{format.points(totals.deductedPoints)}</strong><small>{t('serviceTime.pointsChargedHint')}</small></div>
       </div>
       <section className="wl-section">
-        <div className="wl-section-heading"><div><div className="wl-eyebrow">{t('serviceTime.usageLabel')}</div><h2>{t('serviceTime.usageTitle')}</h2></div><span>{usage.nodes.length ? t('serviceTime.usageHint') : ''}</span></div>
+        <div className="wl-section-heading"><div><h2>{t('serviceTime.usageTitle')}</h2></div><span>{usage.nodes.length ? t('serviceTime.usageHint') : ''}</span></div>
         {usage.nodes.length === 0 ? (
           <div className="wl-empty wl-empty--panel"><span>{t('serviceTime.usageLabel')}</span><h3>{t('serviceTime.noTasks')}</h3></div>
         ) : (
@@ -118,7 +118,7 @@ function DeductionHistory({ requestId, nodeRef, nodeRefs, taskTitle, onNodeChang
   return (
     <section className="wl-section">
       <div className="wl-section-heading wl-service-history__heading">
-        <div><div className="wl-eyebrow">{t('serviceTime.historyLabel')}</div><h2>{t('serviceTime.historyTitle')}</h2></div>
+        <div><h2>{t('serviceTime.historyTitle')}</h2></div>
         <label className="wl-compact-select">
           <span>{t('serviceTime.historyFilter')}</span>
           <select value={nodeRef ?? ''} onChange={(event) => onNodeChange(event.target.value || null)}>

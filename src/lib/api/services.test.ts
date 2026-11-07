@@ -36,7 +36,7 @@ describe('Hub User API services', () => {
     expect((captured as unknown as InternalAxiosRequestConfig).url).toBe('/user/api/v1/user/login');
   });
 
-  it('uses the Gateway hub namespace and does not expose execution or comment writes', async () => {
+  it('uses the Gateway hub namespace and does not expose execution writes', async () => {
     const { apiClient } = await import('./client');
     const services = await import('./services');
     let captured: InternalAxiosRequestConfig | null = null;
@@ -56,8 +56,24 @@ describe('Hub User API services', () => {
     expect((captured as unknown as InternalAxiosRequestConfig).url).toBe(
       '/hub/api/v1/organizations/organization-id/delivery-requests',
     );
-    expect('create' in services.taskCommentsApi).toBe(false);
     expect('update' in services.taskExecutionsApi).toBe(false);
+  });
+
+  it('posts a reply to one task node thread', async () => {
+    const { apiClient } = await import('./client');
+    const services = await import('./services');
+    let captured: InternalAxiosRequestConfig | null = null;
+    apiClient.defaults.adapter = async (config): Promise<AxiosResponse> => {
+      captured = config;
+      return { data: { code: 0, message: 'ok', data: {} }, status: 200, statusText: 'OK', headers: {}, config };
+    };
+
+    await services.taskCommentsApi.create('request-1', 'n_contract', 'Looks good');
+
+    const request = captured as unknown as InternalAxiosRequestConfig;
+    expect(request.method).toBe('post');
+    expect(request.url).toBe('/hub/api/v1/delivery-requests/request-1/task-graph/nodes/n_contract/comments');
+    expect(JSON.parse(request.data as string)).toEqual({ content: 'Looks good' });
   });
 
   it('updates request content through the Hub User endpoint with optimistic locking', async () => {
