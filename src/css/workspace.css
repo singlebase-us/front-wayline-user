@@ -43,7 +43,7 @@ code, pre { font-family: var(--font-mono); }
 .wl-user-chip small { font-size: 12px; }
 .wl-avatar { border: 0; border-radius: 7px; background: #d4e5ee; color: #174e68; overflow: hidden; font-weight: 700; }
 /* The white card is the scroll area, so the blue frame and its rounded corners never move. */
-.wl-main { height: calc(100dvh - 40px - var(--frame)); margin-left: calc(var(--frame) + var(--sidebar-width)); overflow-y: auto; overscroll-behavior: contain; background: white; border-radius: 0 8px 8px 0; }
+.wl-main { height: calc(100dvh - 40px - var(--frame)); min-height: 0; margin-left: calc(var(--frame) + var(--sidebar-width)); overflow-y: auto; overscroll-behavior: contain; background: white; border-radius: 0 8px 8px 0; }
 .wl-detail-header h1, .wl-review-header h1, .wl-editor-header h1 { font-size: 32px; font-weight: 700; line-height: 1.25; }
 .wl-content { max-width: 1280px; min-height: calc(100dvh - 111px); padding: 32px; }
 .wl-footer { padding: 16px 32px; }
