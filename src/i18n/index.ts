@@ -58,6 +58,7 @@ const zhCN = {
     email: '邮箱', password: '密码', confirmPassword: '确认密码', passwordHint: '密码长度为 8–32 个字符。',
     passwordMismatch: '两次输入的密码不一致。', submitting: '正在创建账号…', submit: '创建账号',
     existing: '已有账号？', back: '返回登录',
+    inviteCode: '邀请码', inviteCodeHint: '目前注册需要邀请码。', inviteCodeInvalid: '邀请码无效，请检查后重试。',
   },
   oauth: { title: '正在完成登录', description: '正在验证账号…' },
   deviceAuth: {
@@ -365,6 +366,7 @@ const en = {
     email: 'Email', password: 'Password', confirmPassword: 'Confirm password', passwordHint: 'Use 8–32 characters.',
     passwordMismatch: 'The passwords do not match.', submitting: 'Creating account…', submit: 'Create account',
     existing: 'Already have an account?', back: 'Back to sign in',
+    inviteCode: 'Invite code', inviteCodeHint: 'An invite code is currently required to sign up.', inviteCodeInvalid: 'This invite code is invalid. Check it and try again.',
   },
   oauth: { title: 'Completing sign in', description: 'Checking your account…' },
   deviceAuth: {

@@ -36,6 +36,33 @@ describe('Hub User API services', () => {
     expect((captured as unknown as InternalAxiosRequestConfig).url).toBe('/user/api/v1/user/login');
   });
 
+  it('sends the registration invite code in the snake_case wire contract', async () => {
+    const { apiClient } = await import('./client');
+    const { authApi } = await import('./services');
+    let captured: InternalAxiosRequestConfig | null = null;
+    apiClient.defaults.adapter = async (config): Promise<AxiosResponse> => {
+      captured = config;
+      return {
+        data: { code: 0, message: 'ok', data: {} },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      };
+    };
+
+    await authApi.register({ username: 'Alice', email: 'alice@example.com', password: 'secret-pass', invite_code: 'WAYLINE-2026' });
+
+    const request = captured as unknown as InternalAxiosRequestConfig;
+    expect(request.url).toBe('/user/api/v1/user/register');
+    expect(JSON.parse(request.data as string)).toEqual({
+      username: 'Alice',
+      email: 'alice@example.com',
+      password: 'secret-pass',
+      invite_code: 'WAYLINE-2026',
+    });
+  });
+
   it('uses the Gateway hub namespace and does not expose execution writes', async () => {
     const { apiClient } = await import('./client');
     const services = await import('./services');

@@ -12,6 +12,7 @@ const codeKeys: Record<string, string> = {
   '410015': 'forgotPassword.rateLimited',
   '410016': 'forgotPassword.unavailable',
   '410017': 'resetPassword.linkInvalid',
+  '410018': 'signUp.inviteCodeInvalid',
   '422001': 'common.invitationEmailInvalid',
   '422002': 'common.invitationQuotaExceeded',
   '422003': 'common.invitationNotAcceptable',

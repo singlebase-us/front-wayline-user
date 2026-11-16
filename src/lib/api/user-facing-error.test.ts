@@ -51,4 +51,14 @@ describe('userFacingError', () => {
       'This reset link is invalid or has expired.',
     );
   });
+
+  it('explains an invalid registration invite code', async () => {
+    await i18n.changeLanguage('en');
+    expect(userFacingError(new ApiError('invalid invite code', 403, 410018), i18n.t)).toBe(
+      'This invite code is invalid. Check it and try again.',
+    );
+
+    await i18n.changeLanguage('zh-CN');
+    expect(userFacingError(new ApiError('invalid invite code', 403, 410018), i18n.t)).toBe('邀请码无效，请检查后重试。');
+  });
 });

@@ -64,6 +64,7 @@ interface SignUpInput {
   username: string;
   email: string;
   password: string;
+  inviteCode?: string;
 }
 
 /** 邀请链接只在创建/重发的这一次调用里存在于内存，不写入任何 state 或存储。 */
@@ -562,8 +563,12 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     },
     signInWithGoogle,
     signInWithGitHub,
-    async signUp(input) {
-      const session = await authApi.register(input);
+    async signUp({ inviteCode, ...input }) {
+      const trimmedInviteCode = inviteCode?.trim();
+      const session = await authApi.register({
+        ...input,
+        ...(trimmedInviteCode ? { invite_code: trimmedInviteCode } : {}),
+      });
       useAuthStore.getState().setSession(session);
       setUser(mapHubUser(session.user));
       setOrganizations([]);

@@ -54,7 +54,7 @@ async function dataOf<T>(promise: Promise<{ data: ApiResponse<T> }>): Promise<T>
 export const authApi = {
   login: (input: { email: string; password: string }) =>
     dataOf<AuthResponse>(apiClient.post(`${userBase}/login`, input)),
-  register: (input: { username: string; email: string; password: string }) =>
+  register: (input: { username: string; email: string; password: string; invite_code?: string }) =>
     dataOf<AuthResponse>(apiClient.post(`${userBase}/register`, input)),
   loginWithGoogle: (credential: string) =>
     dataOf<AuthResponse>(apiClient.post(`${userBase}/oauth/google`, { credential })),
